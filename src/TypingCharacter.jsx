@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { AnimationMixer, LoopRepeat } from "three";
+import { AnimationMixer, LoopRepeat, Vector3 } from "three";
+import { findSupports, supportBelow } from "./grounding";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { createChairMotion } from "./chairMotion";
+import { createHandIK } from "./handIK";
 
 const characterUrl = `${import.meta.env.BASE_URL}models/low_poly_man_working_at_a_table_with_a_laptop.glb`;
 
@@ -13,7 +15,28 @@ export const characterSettings = {
   scale: 0.17,
 };
 
-export default function TypingCharacter({ active, laboratory }) {
+// Apoya los pies sobre la superficie que hay debajo (alfombra) usando el punto más bajo
+// de la malla en la primera pose de la animación. Es idempotente.
+function groundCharacter(group, character, laboratory) {
+  if (!group) return;
+  group.updateWorldMatrix(true, true);
+  const support = supportBelow(findSupports(laboratory), group.position.x, group.position.z);
+  if (!support) return;
+  const point = new Vector3();
+  let lowest = Infinity;
+  character.traverse((object) => {
+    if (!object.isSkinnedMesh || !object.visible) return;
+    object.skeleton.update();
+    const count = object.geometry.attributes.position.count;
+    for (let i = 0; i < count; i++) {
+      object.getVertexPosition(i, point).applyMatrix4(object.matrixWorld);
+      if (point.y < lowest) lowest = point.y;
+    }
+  });
+  if (Number.isFinite(lowest)) group.position.y += support.top - lowest;
+}
+
+export default function TypingCharacter({ active, laboratory, requestFrame }) {
   const { scene, animations } = useGLTF(characterUrl);
   const character = useMemo(() => {
     const instance = clone(scene);
@@ -35,14 +58,36 @@ export default function TypingCharacter({ active, laboratory }) {
   const playback = useMemo(() => ({ reduced: false, running: false }), []);
   const invalidate = useThree((state) => state.invalidate);
   const chairMotion = useRef(null);
+  const handIK = useRef(null);
+  const group = useRef(null);
+  const gl = useThree((state) => state.gl);
+  const root = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+
+  // Compila los shaders del personaje (malla con huesos) antes de que aparezca, para que su
+  // entrada en la intro no provoque un tirón.
+  useLayoutEffect(() => {
+    const node = group.current;
+    if (!node) return;
+    const wasVisible = node.visible;
+    node.visible = true;
+    try {
+      gl.compile(root, camera);
+    } finally {
+      node.visible = wasVisible;
+    }
+  }, [character, gl, root, camera]);
 
   useEffect(() => {
     const clip = animations.find((animation) => animation.duration > 0);
     if (!clip) return;
     const action = mixer.clipAction(clip).setLoop(LoopRepeat, Infinity).reset().play();
     mixer.setTime(0);
-    character.updateWorldMatrix(true, true);
-    if (active) chairMotion.current = createChairMotion(laboratory, character.getObjectByName("chair_0"));
+    groundCharacter(group.current, character, laboratory);
+    if (active) {
+      chairMotion.current = createChairMotion(laboratory, character.getObjectByName("chair_0"));
+      handIK.current = createHandIK(character, laboratory, group.current);
+    }
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
       playback.reduced = preference.matches;
@@ -57,6 +102,7 @@ export default function TypingCharacter({ active, laboratory }) {
       playback.running = false;
       chairMotion.current?.reset();
       chairMotion.current = null;
+      handIK.current = null;
       mixer.stopAllAction();
       mixer.uncacheRoot(character);
     };
@@ -66,11 +112,12 @@ export default function TypingCharacter({ active, laboratory }) {
     if (!playback.running || playback.reduced || document.hidden) return;
     mixer.update(Math.min(delta, 1 / 15));
     chairMotion.current?.update();
-    invalidate();
+    handIK.current?.update();
+    requestFrame();
   });
 
   return (
-    <group visible={active} position={characterSettings.position} rotation={characterSettings.rotation} scale={characterSettings.scale}>
+    <group ref={group} visible={active} position={characterSettings.position} rotation={characterSettings.rotation} scale={characterSettings.scale}>
       <primitive object={character} dispose={null} />
     </group>
   );
