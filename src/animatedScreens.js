@@ -66,7 +66,8 @@ function drawEditor(context, elapsed) {
   context.fillText("main    ✓ Ready                      JavaScript JSX", 18, height - 8);
 }
 
-export function animateScreens(scene, invalidate) {
+// `registry` recibe los materiales de las pantallas para que la intro pueda encenderlas.
+export function animateScreens(scene, invalidate, registry = []) {
   const canvas = document.createElement("canvas");
   canvas.width = 768;
   canvas.height = 432;
@@ -94,6 +95,7 @@ export function animateScreens(scene, invalidate) {
       animated.emissive.set("#ffffff");
       animated.emissiveIntensity = 0.8;
       animated.needsUpdate = true;
+      registry.push({ material: animated, emissive: animated.emissiveIntensity });
       return animated;
     });
     if (updated.some((material, index) => material !== materials[index])) {
@@ -119,6 +121,7 @@ export function animateScreens(scene, invalidate) {
 
   return () => {
     window.clearInterval(timer);
+    registry.length = 0;
     reducedMotion.removeEventListener("change", redraw);
     replacements.forEach(({ object, original, created }) => {
       object.material = original;

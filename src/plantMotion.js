@@ -1,7 +1,7 @@
 export const plantMotionSettings = {
   amplitude: 0.018,
   speed: 0.85,
-  framesPerSecond: 20,
+  framesPerSecond: 12,
 };
 
 export function animatePlants(scene, invalidate) {
