@@ -30,6 +30,11 @@ export function mergeStaticMeshes(scene) {
 
   scene.traverseVisible((object) => {
     if (!object.isMesh || object.isSkinnedMesh || object.isInstancedMesh) return;
+    // Los libros de la estantería son interactivos (books.js): se quedan como mallas sueltas.
+    if (/libro/i.test(object.name)) {
+      const center = new Box3().setFromObject(object).getCenter(new Vector3());
+      if (center.y > 1.85 && center.z < -3.3) return;
+    }
     const { material } = object;
     if (Array.isArray(material) || material.transparent || KEEP_SEPARATE.test(object.name) || /espejo/i.test(material.name)) return;
     if (object.matrixWorld.determinant() < 0 || object.geometry.morphAttributes?.position) return;
