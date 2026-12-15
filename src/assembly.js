@@ -89,7 +89,7 @@ function createSpeedRamp(knots) {
 
 // Con `autoStart: false` la intro queda preparada y en pausa (pantalla de entrada) hasta que
 // se llama a `start()`; `onGate` avisa de que ya se puede mostrar la pantalla de entrada.
-export function playIntro({ scene, camera, cameraSettings, look, requestFrame, sound, autoStart = true, onGate, onStart, onReveal, onRelease, onComplete }) {
+export function playIntro({ scene, camera, cameraSettings, look, requestFrame, sound, autoStart = true, onGate, onStart, onReveal, onRelease, onComplete, onTime }) {
   const originals = [];
   scene.traverse((object) => {
     if (!object.isMesh || object.isSkinnedMesh) return;
@@ -122,6 +122,7 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
   let finished = false;
 
   const place = (time) => {
+    onTime?.(time);
     const u = shot.progress;
     positionCurve.getPoint(u, position);
     targetCurve.getPoint(u, target);
@@ -167,6 +168,7 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
     }
   };
   const finalize = () => {
+    onTime?.(null);
     if (finished) return;
     finished = true;
     stop();

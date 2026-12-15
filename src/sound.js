@@ -1,4 +1,4 @@
-﻿// Banda sonora sintetizada con Web Audio: no usa archivos de audio, así que no pesa nada ni
+// Banda sonora sintetizada con Web Audio: no usa archivos de audio, así que no pesa nada ni
 // tiene derechos de autor. Cada "cue" es un sonido corto que la intro dispara en su momento.
 // El navegador solo permite audio tras un gesto del usuario: hasta entonces el contexto está
 // suspendido y los cues se descartan (si no, se acumularían y sonarían todos a la vez al
@@ -399,12 +399,23 @@ export function createSound({ context } = {}) {
       }
     },
 
+    // Las teclas se habilitan solo mientras la pose sigue sobre el teclado.
+    setTyping(wanted) {
+      if (wanted === typingWanted) return;
+      if (wanted) api.startTyping();
+      else {
+        typingWanted = false;
+        window.clearInterval(typingTimer);
+        typingTimer = null;
+      }
+    },
+
     // Teclas del personaje.
     startTyping() {
       typingWanted = true;
       if (!ctx || typingTimer) return;
       typingTimer = window.setInterval(() => {
-        if (document.hidden || ctx.state !== "running" || Math.random() > 0.65) return;
+        if (!typingWanted || document.hidden || ctx.state !== "running" || Math.random() > 0.65) return;
         const strength = 0.5 + Math.random() * 0.5;
         burst({ type: "highpass", from: 2200 + Math.random() * 1600, decay: 0.022, gain: 0.035 * strength, reverb: 0.12, pan: Math.random() * 0.6 - 0.3 });
         tone({ from: 170 + Math.random() * 60, decay: 0.04, gain: 0.025 * strength, reverb: 0.1 });

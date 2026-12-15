@@ -1,4 +1,4 @@
-﻿import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import { Bloom, ChromaticAberration, EffectComposer, SMAA, Vignette } from "@react-three/postprocessing";
@@ -13,7 +13,7 @@ import { setShadowCasting } from "./optimize";
 import { createSound } from "./sound";
 import { createLook } from "./look";
 import { animatePlants } from "./plantMotion";
-import TypingCharacter from "./TypingCharacter";
+import CrocCharacter from "./CrocCharacter";
 import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
 import { createBookRig } from "./books";
@@ -67,6 +67,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       bookApi.current = null;
     };
   }, [assembled, scene, camera, invalidate, bookApi, monitorApi]);
+  const introTimeRef = useRef(null);
   const [revealed, setRevealed] = useState(false);  // Los fotogramas se piden a través de limitadores: 60 fps en la intro y 30 fps en las
   // animaciones continuas posteriores (personaje, plantas, pantallas).
   const idleInvalidate = useMemo(() => createFrameLimiter(invalidate, 30), [invalidate]);
@@ -128,6 +129,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   useLayoutEffect(() => {
     assembling.current = true;
     setAssembled(false);
+    introTimeRef.current = null;
     setRevealed(false);
     const intro = playIntro({
       scene,
@@ -137,11 +139,12 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       requestFrame: introFrame,
       sound,
       autoStart,
+      onTime: (time) => { introTimeRef.current = time; },
       onGate: handlers.onGate,
       onStart: handlers.onStart,
       onReveal: () => {
         setRevealed(true);
-        sound.startTyping();
+
       },
       onRelease: handlers.onRelease,
       onComplete: () => {
@@ -225,7 +228,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
         }}
       />
       <Suspense fallback={null}>
-        <TypingCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} />
+        <CrocCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} introTimeRef={introTimeRef} sound={sound} />
       </Suspense>
       <Mirror scene={scene} active={revealed} />
       <StudioLighting look={look} />
