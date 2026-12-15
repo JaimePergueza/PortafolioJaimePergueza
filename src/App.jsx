@@ -441,8 +441,13 @@ export default function App() {
   const look = useMemo(createLook, []);
   const skipRef = useRef(null);
   const startRef = useRef(null);
-  const sound = useMemo(() => createSound(), []);
-  const [soundOn, setSoundOn] = useState(true);
+  // El sonido empieza en silencio: el navegador no lo deja sonar solo, así que se activa con la bocina.
+  const sound = useMemo(() => {
+    const created = createSound();
+    created.setMuted(true);
+    return created;
+  }, []);
+  const [soundOn, setSoundOn] = useState(false);
   const tourRef = useRef({ target: 0, value: 0 });
   const bookApi = useRef(null);
   const monitorApi = useRef(null);
@@ -554,7 +559,7 @@ export default function App() {
           {view.stage === "zone" && view.zone === "espejo" && <MatrixRain />}
           {(view.stage === "end" || (view.stage === "zone" && view.zone !== "codigo")) && (
             <div className={`holo-layer zone-${view.zone}`}>
-              {view.stage === "zone" ? <HoloCard key={view.zone === "codigo" ? "codigo" : `${view.zone}-${view.index}`} zone={view.zone} index={view.index} /> : <HoloEnd onTop={() => window.scrollTo({ top: 0, behavior: "smooth" })} onGo={(p) => window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "instant" })} />}
+              {view.stage === "zone" ? <HoloCard key={view.zone === "codigo" ? "codigo" : `${view.zone}-${view.index}`} zone={view.zone} index={view.index} /> : <HoloEnd onTop={() => { window.scrollTo({ top: 0, behavior: "instant" }); tourRef.current.target = 0; tourRef.current.value = 0; }} onGo={(p) => window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "instant" })} />}
             </div>
           )}
           <nav className="tour-dots" aria-label="Recorrido">

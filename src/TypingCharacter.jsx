@@ -7,7 +7,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { createChairMotion } from "./chairMotion";
 import { createHandIK } from "./handIK";
 
-const characterUrl = `${import.meta.env.BASE_URL}models/low_poly_man_working_at_a_table_with_a_laptop.glb`;
+const characterUrl = `${import.meta.env.BASE_URL}models/dino_typing.glb`;
 
 export const characterSettings = {
   position: [1.12, -0.05, -2.48],
@@ -49,6 +49,8 @@ export default function TypingCharacter({ active, laboratory, requestFrame }) {
         ancestor = ancestor.parent;
       }
       object.visible = belongsToCharacter;
+      // Su caja se calcula en pose de T (fuera de la silla): sin esto la cámara lo descarta.
+      if (object.isSkinnedMesh) object.frustumCulled = false;
       object.castShadow = belongsToCharacter;
       object.receiveShadow = belongsToCharacter;
     });
