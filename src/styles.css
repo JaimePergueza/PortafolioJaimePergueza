@@ -8,7 +8,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
-.scene-viewer { position: relative; height: 100svh; min-height: 320px; }
+.tour-track { position: relative; }
+.scene-viewer { position: sticky; top: 0; height: 100svh; min-height: 320px; overflow: hidden; }
 .viewer-heading { position: absolute; top: 24px; left: 28px; pointer-events: none; }
 .viewer-heading p { font-size: 11px; letter-spacing: 0.2em; color: #bcc3d0; }
 h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
@@ -50,3 +51,138 @@ h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
 
 .controls { position: absolute; z-index: 10; right: 24px; bottom: 24px; display: flex; gap: 10px; }
 
+/* Recorrido con scroll: espejo inteligente como galería holográfica */
+.holo-layer { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; pointer-events: none; }
+.holo { pointer-events: auto; width: min(760px, 94vw); max-height: 84svh; overflow: auto; padding: 22px 24px; border: 1px solid #58e6e399; border-radius: 14px; color: #dff9f8;
+  background: linear-gradient(180deg, #0a2a3355, #06141c88); backdrop-filter: blur(5px);
+  box-shadow: 0 0 40px #58e6e340, inset 0 0 30px #58e6e31f; animation: holo-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; position: relative; }
+.holo::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0.35;
+  background: repeating-linear-gradient(0deg, transparent 0 2px, #58e6e314 2px 3px); }
+.holo-top { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #58e6e3; margin-bottom: 8px; }
+.holo h2 { margin: 0 0 8px; font-size: clamp(20px, 3vw, 28px); font-weight: 500; text-shadow: 0 0 14px #58e6e377; }
+.holo p { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: #c9e6e6; }
+.holo-body { display: grid; gap: 16px; grid-template-columns: 1fr; }
+.holo-body.has-media { grid-template-columns: 1fr 1fr; align-items: start; }
+.pg-ar { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.pg-ar img:first-child { width: 110px; border-radius: 8px; }
+.pg-ar p { font-size: 12px; margin: 0; }
+.pg-qr { border-radius: 8px; background: #fff; }
+.pg-video { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
+.pg-video.is-vertical { aspect-ratio: 9 / 16; max-height: 360px; margin-inline: auto; }
+.pg-video iframe, .pg-video button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.pg-video button { background-size: cover; background-position: center; cursor: pointer; display: grid; place-items: center; color: #fff; font-size: 32px; text-shadow: 0 2px 12px #000; }
+.pg-link { display: inline-block; padding: 10px 16px; border: 1px solid #58e6e3aa; border-radius: 24px; color: #58e6e3; text-decoration: none; font-size: 13px; }
+.pg-link:hover { background: #58e6e326; }
+.holo-end ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.holo-end a { color: #dff9f8; text-decoration: none; border-bottom: 1px solid #58e6e366; }
+.tour-hint { position: absolute; z-index: 6; left: 50%; bottom: 28px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: #d8f3f3; text-shadow: 0 1px 8px #000; pointer-events: none; animation: hint 2s ease-in-out infinite; }
+.tour-dots { position: absolute; z-index: 6; right: 18px; top: 50%; transform: translateY(-50%); display: grid; gap: 12px; }
+.tour-dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid #58e6e3; background: transparent; cursor: pointer; }
+.tour-dots button.is-on { background: #58e6e3; box-shadow: 0 0 10px #58e6e3; }
+@keyframes holo-in { from { opacity: 0; transform: translateY(14px) scale(0.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes hint { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (max-width: 640px) {
+  .holo-body.has-media { grid-template-columns: 1fr; }
+  .holo-layer { place-items: end center; padding-bottom: 70px; }
+  .holo { max-height: 62svh; }
+}
+@media (prefers-reduced-motion: reduce) { .holo, .tour-hint { animation: none; } }
+@media (min-width: 641px) {
+  .holo-layer.zone-biblioteca { place-items: end start; padding: 0 0 7vh 5vw; }
+  .holo-layer.zone-codigo { place-items: start start; padding: 12vh 0 0 5vw; }
+}
+
+/* Espejo inteligente: la tarjeta se ajusta al marco del espejo (variables calculadas desde la cámara) */
+.holo-layer.zone-espejo { display: block; padding: 0; }
+.holo-layer.zone-espejo .holo { position: absolute; left: var(--mx, 30%); top: var(--my, 10%); width: var(--mw, 40%); height: var(--mh, 80%); max-height: none; width: var(--mw, 40%); padding: 14px 16px; display: flex; flex-direction: column; }
+.holo-layer.zone-espejo .holo-body, .holo-layer.zone-espejo .holo-body.has-media { grid-template-columns: 1fr; }
+.holo-layer.zone-espejo .holo h2 { font-size: clamp(16px, 2.2vw, 22px); }
+.holo-layer.zone-espejo .holo p { font-size: 13px; margin-bottom: 8px; }
+.holo-layer.zone-espejo .pg-video.is-vertical { max-height: 220px; }
+.pg-poster { width: 110px; border-radius: 8px; }
+.holo-layer.zone-espejo .pg-ar { flex-direction: column; align-items: stretch; }
+.holo-layer.zone-espejo .pg-poster { width: 100%; max-height: 42svh; object-fit: contain; }
+.holo-layer.zone-espejo .pg-video.is-vertical { max-height: 46svh; }
+.pg-video.is-vertical { width: min(100%, 202px); }
+.holo-layer.zone-espejo .pg-video.is-vertical { width: min(100%, calc(46svh * 9 / 16)); }
+
+/* En el espejo no hay cuadro: el contenido va pegado como calcomanía sobre el cristal */
+.holo-layer.zone-espejo .holo { background: none; border: 0; box-shadow: none; backdrop-filter: none; border-radius: 0; overflow: visible; padding: 14px 18px; }
+.holo-layer.zone-espejo .holo::after { display: none; }
+.holo-layer.zone-espejo .holo h2, .holo-layer.zone-espejo .holo p, .holo-layer.zone-espejo .holo-top { text-shadow: 0 0 10px #000b, 0 1px 3px #000; }
+.holo-layer.zone-espejo .pg-poster, .holo-layer.zone-espejo .pg-video { box-shadow: 0 0 22px #58e6e355; }
+.holo-layer.zone-espejo .pg-link { background: #06141c66; }
+.pg-ar { align-items: center; }
+.pg-actions { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; }
+.pg-qr-note { text-align: center; }
+.holo-layer.zone-espejo .pg-ar { align-items: stretch; }
+.pg-video { container-type: inline-size; }
+.pg-video.is-cropped iframe { position: absolute; left: 0; width: 100%; height: auto; }
+
+/* Biblioteca: libros interactivos */
+.book-hint { position: absolute; z-index: 6; left: 5vw; bottom: 8vh; display: grid; gap: 4px; padding: 12px 16px; border-left: 2px solid #58e6e3; color: #eafafa; text-shadow: 0 1px 10px #000; pointer-events: none; animation: holo-in 0.5s both; }
+.book-hint strong { font-size: 18px; font-weight: 500; }
+.book-hint span { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #58e6e3; }
+.book-backdrop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: #05080d99; }
+.book-open { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(900px, 96vw); max-height: 88svh; border-radius: 6px 12px 12px 6px; color: #2a2118; background: #f4ecda;
+  box-shadow: 0 30px 80px #000c, inset 0 0 0 1px #00000014; transform-origin: left center; animation: book-unfold 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both; overflow: hidden; }
+.book-open::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 28px; transform: translateX(-50%); pointer-events: none; background: linear-gradient(90deg, transparent, #0000002e, transparent); }
+.book-page { padding: 26px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.book-left { align-items: center; justify-content: center; background: #ece2cb; }
+.book-left img { width: 100%; max-height: 70svh; object-fit: contain; border-radius: 4px; box-shadow: 0 6px 22px #0004; }
+.book-right h2 { margin: 0; font: 500 clamp(22px, 3vw, 32px) Georgia, serif; }
+.book-right p { margin: 0; font: 15px/1.6 Georgia, serif; }
+.book-tag { font: 600 11px system-ui, sans-serif !important; letter-spacing: 0.18em; text-transform: uppercase; color: #8a5a2b; }
+.book-link { align-self: flex-start; margin-top: 8px; padding: 10px 18px; border-radius: 24px; background: #2a2118; color: #f4ecda; text-decoration: none; font: 600 13px system-ui, sans-serif; }
+.book-close { position: absolute; top: 8px; right: 12px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #2a211822; color: #2a2118; font-size: 22px; cursor: pointer; }
+@keyframes book-unfold { from { opacity: 0; transform: perspective(1600px) rotateY(-80deg) scaleX(0.4); } to { opacity: 1; transform: none; } }
+@media (max-width: 700px) { .book-open { grid-template-columns: 1fr; overflow: auto; } .book-left img { max-height: 30svh; } }
+
+/* Tipografía de las tarjetas */
+:root { --holo-title: "Gloock", Georgia, serif; --holo-body: "Jost", system-ui, sans-serif; --holo-title-weight: 400; --holo-body-weight: 300; }
+.holo h2 { font-family: var(--holo-title); font-weight: var(--holo-title-weight); letter-spacing: 0.01em; }
+.holo p, .holo a, .holo button, .holo-top { font-family: var(--holo-body); }
+.holo p { font-weight: var(--holo-body-weight); font-size: 15px; letter-spacing: 0.01em; }
+.holo h2 { font-size: clamp(24px, 3.4vw, 34px); }
+.holo-layer.zone-espejo .holo h2 { font-size: clamp(22px, 2.8vw, 30px); }
+.holo-layer.zone-espejo .holo p { font-size: 14px; }
+.holo-top { font-weight: 400; }
+
+/* Título de bienvenida al terminar la intro: letras gigantes y gruesas */
+.hero { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; animation: hero-life 6.5s 0.3s ease both; }
+.hero-title { margin: 0; display: grid; font-family: "Anton", Impact, sans-serif; font-weight: 400; text-transform: uppercase; line-height: 0.95; color: #fff8e1; text-shadow: 0 6px 40px #000a; }
+.hero-title span:first-child { font-size: clamp(44px, 10.5vw, 190px); }
+.hero-title span:last-child { font-size: clamp(54px, 13.5vw, 240px); }
+.hero-corner { position: absolute; margin: 0; font: 400 clamp(11px, 1.1vw, 15px) var(--holo-body, system-ui), sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #fff8e1; text-shadow: 0 1px 10px #000; }
+.hero-tl { top: 6vh; left: 4vw; } .hero-tr { top: 6vh; right: 4vw; }
+.hero-bl { bottom: 8vh; left: 4vw; } .hero-br { bottom: 8vh; right: 4vw; }
+@keyframes hero-life {
+  0% { opacity: 0; transform: translateY(28px) scale(0.98); filter: blur(10px); }
+  14% { opacity: 1; transform: none; filter: none; }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+@media (prefers-reduced-motion: reduce) { .hero { animation: none; opacity: 0; } }
+
+.holo h2 { text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.1; }
+.holo-layer.zone-espejo .holo h2 { font-size: clamp(22px, 2.6vw, 30px); }
+
+/* Lluvia de código sobre el espejo */
+.matrix-rain { position: absolute; z-index: 4; left: var(--mx, 30%); top: var(--my, 10%); width: var(--mw, 40%); height: var(--mh, 80%); pointer-events: none; opacity: 0; animation: rain-in 1.2s 0.2s ease forwards; mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%); }
+@keyframes rain-in { to { opacity: 0.75; } }
+
+.holo h2 { letter-spacing: 0.03em; }
+
+/* Párrafos de las tarjetas: letra a mano */
+.holo p { font-family: "Patrick Hand", "Jost", system-ui, sans-serif; font-weight: 400; font-size: 17px; letter-spacing: 0.01em; line-height: 1.3; }
+.holo-layer.zone-espejo .holo p { font-size: 16px; }
+
+/* Índice final */
+.end-index { list-style: none; margin: 6px 0 14px; padding: 0; display: grid; gap: 2px; counter-reset: idx; }
+.end-index li { counter-increment: idx; }
+.end-index button { width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 8px 4px; background: none; border: 0; border-bottom: 1px solid #58e6e322; color: #e8f6fb; font: 400 17px "Patrick Hand", "Jost", sans-serif; text-align: left; cursor: pointer; transition: color .2s, padding .2s; }
+.end-index button::before { content: counter(idx, decimal-leading-zero); font: 400 12px Jost, sans-serif; color: #58e6e3; letter-spacing: .1em; }
+.end-index button span { flex: 1; }
+.end-index button small { font: 400 11px Jost, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #8fa6b6; }
+.end-index button:hover, .end-index button:focus-visible { color: #58e6e3; padding-left: 10px; outline: none; }

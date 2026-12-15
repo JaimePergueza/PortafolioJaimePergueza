@@ -14,6 +14,11 @@ import { createSound } from "./sound";
 import { createLook } from "./look";
 import { animatePlants } from "./plantMotion";
 import TypingCharacter from "./TypingCharacter";
+import MatrixRain from "./MatrixRain";
+import { HoloCard, HoloEnd } from "./ProjectCard";
+import { createBookRig } from "./books";
+import { projectsIn } from "./projects";
+import { BOOKS_HOLD, TRACK_SVH, poseCamera, sectionAt, setFocus, stops } from "./tour";
 
 RectAreaLightUniformsLib.init();
 
@@ -28,7 +33,7 @@ const cameraSettings = {
 
 const baseExposure = 1.05;
 
-function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, handlers }) {
+function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, handlers, tourRef, bookApi, monitorApi }) {
   const { scene } = useGLTF(modelUrl);
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => state.camera);
@@ -38,6 +43,30 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   const leds = useRef([]);
   const screens = useRef([]);
   const [assembled, setAssembled] = useState(false);
+  // Superficie del espejo: las tarjetas holográficas se ajustan a su rectángulo en pantalla.
+  const mirrorBox = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    let mesh;
+    scene.traverse((object) => {
+      if (!object.isMesh) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      if (/Espejo.*superficie/i.test(object.name) || materials.some((material) => /Espejo pulido/i.test(material.name))) mesh = object;
+    });
+    return mesh ? new Box3().setFromObject(mesh) : null;
+  }, [scene]);
+  const mirrorCss = useRef("");
+  // Libros interactivos de la biblioteca (uno por proyecto de esa zona).
+  useEffect(() => {
+    if (!assembled) return;
+    // Pantallas del escritorio: orden izquierda/derecha y encuadre de la cámara para cada una.
+    monitorApi.current?.layout().forEach((frame, i) => setFocus(`pantalla${i}`, frame));
+    const rig = createBookRig({ scene, camera, invalidate, projects: projectsIn("biblioteca") });
+    bookApi.current = rig;
+    return () => {
+      rig.dispose();
+      bookApi.current = null;
+    };
+  }, [assembled, scene, camera, invalidate, bookApi, monitorApi]);
   const [revealed, setRevealed] = useState(false);  // Los fotogramas se piden a través de limitadores: 60 fps en la intro y 30 fps en las
   // animaciones continuas posteriores (personaje, plantas, pantallas).
   const idleInvalidate = useMemo(() => createFrameLimiter(invalidate, 30), [invalidate]);
@@ -45,7 +74,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   useEffect(() => idleInvalidate.cancel, [idleInvalidate]);
   useEffect(() => introFrame.cancel, [introFrame]);
 
-  useEffect(() => animateScreens(scene, idleInvalidate, screens.current), [scene, idleInvalidate]);
+  useEffect(() => animateScreens(scene, idleInvalidate, screens.current, monitorApi), [scene, idleInvalidate, monitorApi]);
   useEffect(() => {
     if (assembled) return animatePlants(scene, idleInvalidate);
   }, [scene, idleInvalidate, assembled]);
@@ -131,7 +160,40 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   }, [scene, camera, introFrame, assemblyRun, autoStart, look, sound, skipRef, startRef, handlers]);
 
   // Aplica en cada fotograma el estado de luces que anima la intro.
-  useFrame(({ gl }) => {
+  useFrame(({ gl, clock }) => {
+    // Recorrido con scroll: tras la intro, la cámara sigue el progreso del scroll con suavizado.
+    if (!assembling.current) {
+      const tour = tourRef.current;
+      const delta = tour.target - tour.value;
+      if (Math.abs(delta) > 0.0003) {
+        tour.value += delta * 0.12;
+        invalidate();
+      } else tour.value = tour.target;
+      poseCamera(camera, tour.value, clock.elapsedTime);
+      bookApi.current?.update(tour.value > BOOKS_HOLD[0] && tour.value < BOOKS_HOLD[1]);
+      if (mirrorBox && tour.value > 0.05 && tour.value < 0.6) {
+        camera.updateMatrixWorld(true);
+        const { width, height } = viewport;
+        const corners = [
+          new Vector3(mirrorBox.min.x, mirrorBox.min.y, mirrorBox.max.z),
+          new Vector3(mirrorBox.max.x, mirrorBox.max.y, mirrorBox.max.z),
+        ].map((point) => point.project(camera));
+        const margin = 16;
+        const left = Math.max(margin, ((Math.min(corners[0].x, corners[1].x) + 1) / 2) * width + 10);
+        const right = Math.min(width - margin, ((Math.max(corners[0].x, corners[1].x) + 1) / 2) * width - 10);
+        const top = Math.max(margin, ((1 - Math.max(corners[0].y, corners[1].y)) / 2) * height + 10);
+        const bottom = Math.min(height - margin, ((1 - Math.min(corners[0].y, corners[1].y)) / 2) * height - 10);
+        const css = `${Math.round(left)}|${Math.round(top)}|${Math.round(right - left)}|${Math.round(bottom - top)}`;
+        if (css !== mirrorCss.current) {
+          mirrorCss.current = css;
+          const root = document.documentElement.style;
+          root.setProperty("--mx", `${Math.round(left)}px`);
+          root.setProperty("--my", `${Math.round(top)}px`);
+          root.setProperty("--mw", `${Math.max(180, Math.round(right - left))}px`);
+          root.setProperty("--mh", `${Math.max(180, Math.round(bottom - top))}px`);
+        }
+      }
+    }
     gl.toneMappingExposure = baseExposure * look.exposure;
     leds.current.forEach(({ material, base, channel }) => {
       material.emissiveIntensity = base * look[channel];
@@ -144,7 +206,24 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
 
   return (
     <>
-      <primitive object={scene} />
+      <primitive
+        object={scene}
+        onPointerMove={(event) => {
+          const link = event.object.userData.bookLink || (event.object.userData.isScreen && monitorApi.current?.urlFor(event.object));
+          gl.domElement.style.cursor = link ? "pointer" : "";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "";
+        }}
+        onClick={(event) => {
+          // El enlace del proyecto se abre al tocar la página del libro o la pantalla del monitor.
+          const url = event.object.userData.bookLink || (event.object.userData.isScreen ? monitorApi.current?.urlFor(event.object) : null);
+          if (url) {
+            event.stopPropagation();
+            window.open(url, "_blank", "noopener,noreferrer");
+          }
+        }}
+      />
       <Suspense fallback={null}>
         <TypingCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} />
       </Suspense>
@@ -325,16 +404,12 @@ function CinematicOverlay({ run, phase, bars }) {
     <div className="cine" aria-hidden="true">
       <div className={`cine-bar cine-bar-top${bars ? "" : " is-open"}`} />
       <div className={`cine-bar cine-bar-bottom${bars ? "" : " is-open"}`} />
-      {phase === "playing" && (
-        <div className="cine-title" key={`title-${run}`}>
-          <p>Hola, mundo.</p>
-          <span>Jaime Pergueza · Portafolio</span>
-        </div>
-      )}
       {phase === "ready" && (
-        <div className="cine-credit" key={`credit-${run}`}>
-          <p>Jaime Pergueza</p>
-          <span>Portafolio · Escena 01</span>
+        <div className="hero" key={`credit-${run}`}>
+          <h2 className="hero-title">
+            <span>Jaime Pergueza</span>
+            <span>Portafolio</span>
+          </h2>
         </div>
       )}
     </div>
@@ -368,6 +443,10 @@ export default function App() {
   const startRef = useRef(null);
   const sound = useMemo(() => createSound(), []);
   const [soundOn, setSoundOn] = useState(true);
+  const tourRef = useRef({ target: 0, value: 0 });
+  const bookApi = useRef(null);
+  const monitorApi = useRef(null);
+  const [view, setView] = useState({ stage: "start", zone: "", index: 0 });
   const handlers = useMemo(
     () => ({
       onGate: () => setPhase("gate"),
@@ -389,6 +468,30 @@ export default function App() {
     events.forEach((name) => window.addEventListener(name, unlock, { passive: true }));
     return () => events.forEach((name) => window.removeEventListener(name, unlock));
   }, [sound]);
+  const [progress, setProgress] = useState(0);
+  // Los libros asoman según el paso activo de la biblioteca; con un libro abierto no hay scroll.
+  useEffect(() => {
+    bookApi.current?.present(view.stage === "zone" && view.zone === "biblioteca" ? view.index : -1);
+    monitorApi.current?.show(projectsIn("codigo"), view.stage === "zone" && view.zone === "codigo" ? view.index : -1);
+  }, [view]);
+  const scrollToP = (p) => window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "smooth" });
+
+  // El scroll solo se habilita cuando termina la intro; después alimenta el recorrido de la cámara.
+  useEffect(() => {
+    document.documentElement.style.overflowY = phase === "ready" ? "auto" : "hidden";
+    if (phase !== "ready") return;
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      tourRef.current.target = p;
+      setProgress(p);
+      const next = sectionAt(p, (zone) => projectsIn(zone).length);
+      setView((prev) => (prev.stage === next.stage && prev.zone === next.zone && prev.index === next.index ? prev : next));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [phase]);
   const toggleSound = () => {
     sound.enable();
     sound.setMuted(soundOn);
@@ -396,6 +499,7 @@ export default function App() {
   };
 
   return (
+    <div className="tour-track" style={{ height: phase === "ready" ? `${TRACK_SVH}svh` : "100svh" }}>
     <main className="scene-viewer" aria-label="Visor del escenario 3D">
       <SceneErrorBoundary>
         {/* powerPreference pide la GPU dedicada en portátiles con gráfica integrada y dedicada.
@@ -404,7 +508,7 @@ export default function App() {
           <color attach="background" args={["#0b0f16"]} />
           <PerformanceMonitor bounds={() => [22, 120]} onDecline={() => setQuality((value) => Math.max(0.6, value * 0.8))} />
           <Suspense fallback={<Loading />}>
-            <Scenario assemblyRun={assemblyRun} autoStart look={look} sound={sound} skipRef={skipRef} startRef={startRef} handlers={handlers} />
+            <Scenario monitorApi={monitorApi} bookApi={bookApi} tourRef={tourRef} assemblyRun={assemblyRun} autoStart look={look} sound={sound} skipRef={skipRef} startRef={startRef} handlers={handlers} />
           </Suspense>
           <PostEffects look={look} />
         </Canvas>
@@ -418,6 +522,9 @@ export default function App() {
             <button
               className="intro-control"
               onClick={() => {
+                window.scrollTo(0, 0);
+                tourRef.current = { target: 0, value: 0 };
+                setView({ stage: "start", zone: "", index: 0 });
                 setPhase("loading");
                 setBars(true);
                 Object.assign(look, createLook());
@@ -429,7 +536,24 @@ export default function App() {
           )}
         </div>
       )}
+      {phase === "ready" && (
+        <>
+          {view.stage === "start" && <div className="tour-hint">Desplázate para recorrer<span aria-hidden="true">↓</span></div>}
+          {view.stage === "zone" && view.zone === "espejo" && <MatrixRain />}
+          {(view.stage === "end" || (view.stage === "zone" && view.zone !== "codigo")) && (
+            <div className={`holo-layer zone-${view.zone}`}>
+              {view.stage === "zone" ? <HoloCard key={view.zone === "codigo" ? "codigo" : `${view.zone}-${view.index}`} zone={view.zone} index={view.index} /> : <HoloEnd onTop={() => window.scrollTo({ top: 0, behavior: "smooth" })} onGo={(p) => window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "instant" })} />}
+            </div>
+          )}
+          <nav className="tour-dots" aria-label="Recorrido">
+            {stops.map((stop) => (
+              <button key={stop.label} type="button" title={stop.label} aria-label={stop.label} className={Math.abs(progress - stop.p) < 0.1 ? "is-on" : ""} onClick={() => scrollToP(stop.p)} />
+            ))}
+          </nav>
+        </>
+      )}
     </main>
+    </div>
   );
 }
 
