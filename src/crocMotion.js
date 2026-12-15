@@ -109,7 +109,22 @@ export function createCrocMotion({ room, character, group, camera }) {
   const keyNear = keyboard.max.z - .026;
   const bones = {};
   character.traverse(o => { if(o.isBone) bones[o.name] = o; });
-  const wink = createWink(character, bones.Cabeza);
+  const headBone = bones.Cabeza;
+  const shell = character.getObjectByName("Cabeza_·_hocico,_mejillas_y_órbitas");
+  const faceBox = shell ? new Box3().setFromObject(shell,true) : new Box3().setFromPoints([
+    character.localToWorld(new Vector3(-1.38,1.54,-.67)),
+    character.localToWorld(new Vector3(1.38,3.49,1.40)),
+  ]);
+  const boundCorners=[];
+  if (headBone) for(const x of [faceBox.min.x,faceBox.max.x])
+    for(const y of [faceBox.min.y,faceBox.max.y]) for(const z of [faceBox.min.z,faceBox.max.z])
+      boundCorners.push(headBone.worldToLocal(new Vector3(x,y,z)));
+  const worldCorners=boundCorners.map(() => new Vector3());
+  function faceCorners() {
+    for(let i=0;i<boundCorners.length;i++) headBone.localToWorld(worldCorners[i].copy(boundCorners[i]));
+    return worldCorners;
+  }
+  const wink = createWink(character, headBone);
   const rest = Object.fromEntries(Object.entries(bones).map(([name,o]) => [name,o.quaternion.clone()]));
   const arms = Object.fromEntries(["L","R"].map(side=>[side,["Brazo","Antebrazo","Mano"].map(n=>bones[n+side] || bones[n+"."+side])]));
   if (!arms.L.every(Boolean) || !arms.R.every(Boolean)) return null;
@@ -195,5 +210,5 @@ export function createCrocMotion({ room, character, group, camera }) {
     }
   }
   function dispose() { reset(); wink.dispose(); }
-  return {update,reset,dispose};
+  return {update,reset,dispose,faceCorners};
 }

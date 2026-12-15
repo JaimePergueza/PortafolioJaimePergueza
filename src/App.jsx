@@ -68,6 +68,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
     };
   }, [assembled, scene, camera, invalidate, bookApi, monitorApi]);
   const introTimeRef = useRef(null);
+  const introFaceRef = useRef(null);
   const [revealed, setRevealed] = useState(false);  // Los fotogramas se piden a través de limitadores: 60 fps en la intro y 30 fps en las
   // animaciones continuas posteriores (personaje, plantas, pantallas).
   const idleInvalidate = useMemo(() => createFrameLimiter(invalidate, 30), [invalidate]);
@@ -130,6 +131,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
     assembling.current = true;
     setAssembled(false);
     introTimeRef.current = null;
+    introFaceRef.current = null;
     setRevealed(false);
     const intro = playIntro({
       scene,
@@ -140,6 +142,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       sound,
       autoStart,
       onTime: (time) => { introTimeRef.current = time; },
+      readFaceCorners: () => introFaceRef.current,
       onGate: handlers.onGate,
       onStart: handlers.onStart,
       onReveal: () => {
@@ -228,7 +231,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
         }}
       />
       <Suspense fallback={null}>
-        <CrocCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} introTimeRef={introTimeRef} sound={sound} />
+        <CrocCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} introTimeRef={introTimeRef} introFaceRef={introFaceRef} sound={sound} />
       </Suspense>
       <Mirror scene={scene} active={revealed} />
       <StudioLighting look={look} />

@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   font-family: system-ui, sans-serif;
   color: #ededed;
   background: #171a20;
@@ -198,3 +198,52 @@ h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
 
 /* Espejo: el contenido se centra de arriba hacia abajo, sin estirar el video */
 .holo-layer.zone-espejo .holo { justify-content: center; }
+
+
+.pg-poster-open { display: block; width: 100%; }
+.pg-poster-open .pg-poster { display: block; }
+.pg-poster-open:focus-visible { outline: 2px solid #58e6e3; outline-offset: 4px; border-radius: 8px; }
+
+/* Póster AR: en pantallas estrechas, el QR y el acceso directo comparten la tarjeta. */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  .holo-layer.zone-espejo .holo.holo--poster-ar {
+    inset-inline: max(12px, env(safe-area-inset-left)) max(31px, env(safe-area-inset-right));
+    top: clamp(58px, var(--my, 14vh), max(58px, calc(28svh - 60px)));
+    width: auto;
+    max-width: 400px;
+    margin-inline: auto;
+    height: auto;
+    max-height: min(72svh, calc(100svh - 122px));
+    padding: 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    justify-content: flex-start;
+    background: #071821ee;
+    border: 1px solid #58e6e37a;
+    border-radius: 12px;
+  }
+
+  .holo-layer.zone-espejo .holo--poster-ar h2 { font-size: clamp(17px, 5vw, 24px); }
+  .holo-layer.zone-espejo .holo--poster-ar p { font-size: 14px; margin-bottom: 6px; }
+
+  .holo-layer.zone-espejo .holo--poster-ar .pg-ar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 0;
+  }
+
+  .holo-layer.zone-espejo .holo--poster-ar .pg-poster {
+    width: 100%;
+    max-height: min(34svh, 280px);
+    object-fit: contain;
+    align-self: center;
+  }
+
+  .holo--poster-ar .pg-actions { flex-direction: row; flex-wrap: wrap; gap: 10px; min-width: 0; }
+  .holo--poster-ar .pg-qr { display: block; width: min(39%, 112px); height: auto; flex: none; }
+  .holo--poster-ar .pg-link { min-height: 44px; display: grid; place-items: center; text-align: center; padding: 6px 10px; }
+  .holo-layer.zone-espejo .holo--poster-ar .pg-ar .pg-qr-note { grid-column: 1 / -1; font-size: 12px; margin: 0; }
+}

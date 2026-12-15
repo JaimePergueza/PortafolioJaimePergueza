@@ -5,7 +5,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { createCrocMotion } from "./crocMotion.js";
 
 const url = `${import.meta.env.BASE_URL}models/cocodrilo_rig.glb`;
-export default function CrocCharacter({active,laboratory,requestFrame,introTimeRef,sound}) {
+export default function CrocCharacter({active,laboratory,requestFrame,introTimeRef,introFaceRef,sound}) {
   const source = useGLTF(url);
   const character = useMemo(()=>{
     const o=clone(source.scene);
@@ -32,16 +32,17 @@ export default function CrocCharacter({active,laboratory,requestFrame,introTimeR
     if(!m)return;
     motion.current=m;
     const preference=window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync=()=>{ reduced.current=preference.matches; const pose=m.update(elapsed.current,reduced.current,introTimeRef?.current ?? null);sound.setTyping(pose.typing);invalidate(); };
+    const sync=()=>{ reduced.current=preference.matches; const pose=m.update(elapsed.current,reduced.current,introTimeRef?.current ?? null);introFaceRef.current=m.faceCorners();sound.setTyping(pose.typing);invalidate(); };
     sync();
     preference.addEventListener("change",sync);
-    return ()=>{preference.removeEventListener("change",sync);sound.setTyping(false);m.dispose();motion.current=null;};
-  },[active,character,laboratory,camera,invalidate,introTimeRef,sound]);
+    return ()=>{preference.removeEventListener("change",sync);sound.setTyping(false);introFaceRef.current=null;m.dispose();motion.current=null;};
+  },[active,character,laboratory,camera,invalidate,introTimeRef,introFaceRef,sound]);
   useFrame((_,delta)=>{
     if(!active||!motion.current||reduced.current||document.hidden)return;
     const introTime=introTimeRef?.current ?? null;
     if(introTime===null)elapsed.current+=Math.min(delta,.08);
     const pose=motion.current.update(elapsed.current,false,introTime);
+    if(introTime!==null)introFaceRef.current=motion.current.faceCorners();
     sound.setTyping(pose.typing);
     requestFrame();
   });

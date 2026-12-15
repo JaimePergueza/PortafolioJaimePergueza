@@ -2,6 +2,7 @@ import gsap from "gsap";
 import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
 import { darkLook, finalLook } from "./look";
 import { mergeStaticMeshes } from "./optimize";
+import { fitPortraitCloseup, portraitCloseupAmount } from "./introFraming.js";
 
 // Intro estilo "blockbuster" en tres actos. Los tiempos están en segundos de la línea de tiempo
 // (la cámara lenta del acto II alarga el tiempo real unos 3 s).
@@ -89,7 +90,7 @@ function createSpeedRamp(knots) {
 
 // Con `autoStart: false` la intro queda preparada y en pausa (pantalla de entrada) hasta que
 // se llama a `start()`; `onGate` avisa de que ya se puede mostrar la pantalla de entrada.
-export function playIntro({ scene, camera, cameraSettings, look, requestFrame, sound, autoStart = true, onGate, onStart, onReveal, onRelease, onComplete, onTime }) {
+export function playIntro({ scene, camera, cameraSettings, look, requestFrame, sound, autoStart = true, onGate, onStart, onReveal, onRelease, onComplete, onTime, readFaceCorners }) {
   const originals = [];
   scene.traverse((object) => {
     if (!object.isMesh || object.isSkinnedMesh) return;
@@ -132,11 +133,13 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
     const noiseY = Math.sin(time * 19 + 0.6) + Math.sin(time * 41);
     position.x += sway * noiseX * 0.5;
     position.y += sway * noiseY * 0.5;
+    const portraitAmount = portraitCloseupAmount(camera.aspect, time);
+    const fov = fitPortraitCloseup(position, target, fovAt(u), camera.aspect, portraitAmount, readFaceCorners?.());
     camera.position.copy(position);
     camera.lookAt(target);
-    camera.rotateZ(rollAt(u) + shake.amp * 0.35 * Math.sin(time * 31));
-    camera.rotateX(shake.amp * 0.12 * noiseY);
-    camera.fov = fovAt(u);
+    camera.rotateZ((rollAt(u) + shake.amp * 0.35 * Math.sin(time * 31)) * (1 - portraitAmount));
+    camera.rotateX(shake.amp * 0.12 * noiseY * (1 - portraitAmount));
+    camera.fov = fov;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
   };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { projectsIn } from "./projects";
 import { stopFor } from "./tour";
@@ -6,16 +6,26 @@ import { stopFor } from "./tour";
 const assetUrl = (path) => `${import.meta.env.BASE_URL}${path}`;
 
 function Qr({ text }) {
-  const [src, setSrc] = useState("");
-  useEffect(() => {
-    let alive = true;
-    QRCode.toDataURL(text, { margin: 1, width: 220, color: { dark: "#0b0f16", light: "#ffffff" } }).then((url) => alive && setSrc(url));
-    return () => {
-      alive = false;
-    };
+  const { size, path } = useMemo(() => {
+    const { modules } = QRCode.create(text, { errorCorrectionLevel: "M" });
+    // Four quiet modules keep the code scannable on top of the mirror.
+    const margin = 4;
+    const path = [];
+    for (let row = 0; row < modules.size; row++) {
+      for (let col = 0; col < modules.size; col++) {
+        if (modules.get(row, col)) path.push("M" + (col+margin) + "," + (row+margin) + "h1v1h-1z");
+      }
+    }
+    return { size: modules.size + margin * 2, path: path.join("") };
   }, [text]);
-  return src ? <img className="pg-qr" src={src} alt={`Código QR para abrir ${text}`} width="100" height="100" /> : null;
+  return (
+    <svg className="pg-qr" viewBox={"0 0 " + size + " " + size} width="100" height="100" role="img" aria-label="Código QR para abrir la experiencia de realidad aumentada" shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={path} fill="#0b0f16" />
+    </svg>
+  );
 }
+
 
 function Video({ video }) {
   const [play, setPlay] = useState(false);
@@ -49,28 +59,15 @@ function Video({ video }) {
   );
 }
 
-// En pantallas con puntero preciso (PC) se muestra el QR del póster AR; en móvil basta el enlace.
-function useDesktop() {
-  const query = "(hover: hover) and (pointer: fine)";
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatch(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return match;
-}
-
 export function HoloCard({ zone, index }) {
-  const desktop = useDesktop();
   const list = projectsIn(zone);
   const project = list[index];
   if (!project || zone === "biblioteca") return null;
   if (zone === "codigo") return null;
   const hasMedia = Boolean(project.video);
+  const showQr = Boolean(project.qr && project.url);
   return (
-    <article className="holo" key={project.id} aria-live="polite">
+    <article className={showQr ? "holo holo--poster-ar" : "holo"} key={project.id} aria-live="polite">
       <div className="holo-top">
         <span>{project.tag}</span>
       </div>
@@ -80,16 +77,22 @@ export function HoloCard({ zone, index }) {
           <p>{project.description}</p>
           {project.image && (
             <div className="pg-ar">
-              <img className="pg-poster" src={assetUrl(project.image.src)} alt={project.image.alt} />
+              {showQr ? (
+                <a className="pg-poster-open" href={assetUrl(project.image.src)} target="_blank" rel="noopener noreferrer" aria-label="Ver el póster a tamaño completo">
+                  <img className="pg-poster" src={assetUrl(project.image.src)} alt={project.image.alt} />
+                </a>
+              ) : (
+                <img className="pg-poster" src={assetUrl(project.image.src)} alt={project.image.alt} />
+              )}
               <div className="pg-actions">
-                {project.qr && desktop && <Qr text={project.url} />}
+                {showQr && <Qr text={project.url} />}
                 {project.url && (
                   <a className="pg-link" href={project.url} target="_blank" rel="noopener noreferrer">
                     {project.linkLabel} ↗
                   </a>
                 )}
               </div>
-              {project.qr && desktop && <p className="pg-qr-note">Escanea el código con tu móvil y apunta la cámara a la imagen.</p>}
+              {showQr && <p className="pg-qr-note">Abre la experiencia aquí o escanea el QR desde otro dispositivo.</p>}
             </div>
           )}
           {!project.image && project.url && (
