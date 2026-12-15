@@ -516,7 +516,19 @@ export default function App() {
       <CinematicOverlay run={assemblyRun} phase={phase} bars={bars} />
       {(phase === "playing" || phase === "ready") && (
         <div className="controls">
-          <button className="intro-control" onClick={toggleSound} aria-pressed={soundOn}>{soundOn ? "Sonido: sí" : "Sonido: no"}</button>
+          <button className="intro-control sound-toggle" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? "Silenciar sonido" : "Activar sonido"} title={soundOn ? "Silenciar sonido" : "Activar sonido"}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+              {soundOn ? (
+                <>
+                  <path d="M15.5 9a4 4 0 0 1 0 6" />
+                  <path d="M18 6.5a7.5 7.5 0 0 1 0 11" />
+                </>
+              ) : (
+                <path d="M16 9.5l5 5m0-5l-5 5" />
+              )}
+            </svg>
+          </button>
           {phase === "playing" && <button className="intro-control" onClick={() => skipRef.current?.()}>Saltar intro</button>}
           {phase === "ready" && (
             <button

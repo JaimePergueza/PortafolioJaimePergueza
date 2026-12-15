@@ -66,14 +66,14 @@ export const projects = [
   {
     id: "sistema-solar",
     zone: "biblioteca",
-    title: "Umbral · Ignición",
-    tag: "Sistema solar 3D",
+    title: "Sistema Solar 3D",
+    tag: "Recorrido interactivo",
     description: "Recorrido interactivo por el sistema solar que parte del origen del universo, hace 13.800 millones de años. Avanza con W y retrocede con S.",
     url: "https://sistema-solar-3d-xs.vercel.app/",
     linkLabel: "Visitar proyecto",
     cover: "proyectos/ignicion.jpg",
     book: "libro009",
-    shelfTitle: "Ignición",
+    shelfTitle: "Sistema Solar",
   },
 ];
 

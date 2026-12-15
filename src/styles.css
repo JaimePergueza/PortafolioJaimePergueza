@@ -9,7 +9,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 .tour-track { position: relative; }
-.scene-viewer { position: sticky; top: 0; height: 100svh; min-height: 320px; overflow: hidden; }
+.scene-viewer { position: sticky; top: 0; height: 100svh; height: 100dvh; min-height: 320px; overflow: hidden; }
 .viewer-heading { position: absolute; top: 24px; left: 28px; pointer-events: none; }
 .viewer-heading p { font-size: 11px; letter-spacing: 0.2em; color: #bcc3d0; }
 h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
@@ -186,3 +186,15 @@ h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
 .end-index button span { flex: 1; }
 .end-index button small { font: 400 11px Jost, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #8fa6b6; }
 .end-index button:hover, .end-index button:focus-visible { color: #58e6e3; padding-left: 10px; outline: none; }
+
+/* Botón de sonido: solo el icono de bocina */
+.sound-toggle { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+.sound-toggle[aria-pressed="false"] { color: #8fa6b6; }
+.tour-hint { white-space: nowrap; }
+@media (max-width: 640px) {
+  /* En el móvil el aviso va por encima de los botones */
+  .tour-hint { bottom: 92px; font-size: 11px; letter-spacing: 0.18em; }
+}
+
+/* Espejo: el contenido se centra de arriba hacia abajo, sin estirar el video */
+.holo-layer.zone-espejo .holo { justify-content: center; }
