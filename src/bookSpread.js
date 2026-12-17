@@ -243,33 +243,107 @@ function rightPage(ctx, project, number) {
   ctx.fillStyle = "#3b2a1a";
   ctx.font = "34px 'Patrick Hand', sans-serif";
   const lh = 44;
-  wrapLines(ctx, rest, (i) => (i < 2 ? right - left - capW : right - left)).forEach((line, i) => {
+  const lines = wrapLines(ctx, rest, (i) => (i < 2 ? right - left - capW : right - left));
+  lines.forEach((line, i) => {
     ctx.fillText(line, i < 2 ? left + capW : left, y + 14 + i * lh);
   });
+  // El botón va justo debajo del texto (con la letra capital como mínimo), no al pie de la hoja.
+  const textEnd = y + 14 + (Math.max(lines.length, useCap ? 2 : 1) - 1) * lh;
   if (project.url) {
     const bw = 360;
-    const by = H - 210;
+    const by = Math.min(H - 210, textEnd + 70);
     ctx.save();
     ctx.shadowColor = "rgba(40,24,8,0.4)";
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 6;
     ctx.fillStyle = "#2a1c10";
     ctx.beginPath();
-    ctx.roundRect(left, by, bw, 70, 35);
+    ctx.roundRect((left + right - bw) / 2, by, bw, 70, 35);
     ctx.fill();
     ctx.restore();
     ctx.fillStyle = "#f4e6c6";
     ctx.font = "28px Jost, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${project.linkLabel || "Visitar proyecto"} ↗`, left + bw / 2, by + 45);
+    ctx.fillText(`${project.linkLabel || "Visitar proyecto"} ↗`, (left + right) / 2, by + 45);
     ctx.fillStyle = "#8a7a62";
     ctx.font = "24px 'Patrick Hand', sans-serif";
-    ctx.fillText("toca esta página para abrirlo", left + bw / 2, by + 108);
+    ctx.fillText("toca esta página para abrirlo", (left + right) / 2, by + 108);
   }
   ctx.textAlign = "center";
   ctx.fillStyle = "#8a6a3a";
   ctx.font = "26px Gloock, serif";
   ctx.fillText("— II —", W / 2, H - 78);
+}
+
+// Versión para móvil en vertical: una sola hoja con todo centrado (texto, imagen debajo y botón).
+function singlePage(ctx, project, image, number) {
+  paper(ctx, false, 71 + number);
+  frame(ctx, "#8a6a3a");
+  const cx = W / 2;
+  const width = W - 170;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#8a5a2b";
+  ctx.font = "22px Jost, sans-serif";
+  ctx.fillText(spaced(ctx, (project.tag || "").toUpperCase(), 5), cx, 128);
+  ctx.letterSpacing = "0px";
+  ctx.fillStyle = "#2a1c10";
+  ctx.font = "54px Gloock, serif";
+  let y = 198;
+  wrapLines(ctx, (project.title || "").toUpperCase(), () => width).forEach((line) => {
+    ctx.fillText(line, cx, y);
+    y += 60;
+  });
+  divider(ctx, cx, y - 16, "#8a6a3a", 130);
+  y += 30;
+  ctx.fillStyle = "#3b2a1a";
+  ctx.font = "34px 'Patrick Hand', sans-serif";
+  wrapLines(ctx, project.description || "", () => width).forEach((line) => {
+    ctx.fillText(line, cx, y);
+    y += 42;
+  });
+  const by = project.url ? H - 196 : H - 110;
+  if (image) {
+    const room = by - 44 - (y + 10);
+    let iw = Math.min(560, width);
+    let ih = Math.round((iw * image.naturalHeight) / image.naturalWidth);
+    if (ih > room) {
+      ih = Math.max(0, room);
+      iw = Math.round((ih * image.naturalWidth) / image.naturalHeight);
+    }
+    if (ih > 60) {
+      const ix = cx - iw / 2;
+      const iy = y + 10 + Math.max(0, (room - ih) / 2);
+      ctx.save();
+      ctx.shadowColor = "rgba(40,24,8,0.45)";
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = "#fbf6ea";
+      ctx.fillRect(ix - 10, iy - 10, iw + 20, ih + 20);
+      ctx.restore();
+      ctx.drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight, ix, iy, iw, ih);
+      ctx.strokeStyle = "rgba(60,40,20,0.5)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ix - 10, iy - 10, iw + 20, ih + 20);
+    }
+  }
+  if (project.url) {
+    const bw = 400;
+    ctx.save();
+    ctx.shadowColor = "rgba(40,24,8,0.4)";
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = "#2a1c10";
+    ctx.beginPath();
+    ctx.roundRect(cx - bw / 2, by, bw, 74, 37);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#f4e6c6";
+    ctx.font = "30px Jost, sans-serif";
+    ctx.fillText(`${project.linkLabel || "Visitar proyecto"} ↗`, cx, by + 48);
+    ctx.fillStyle = "#8a7a62";
+    ctx.font = "24px 'Patrick Hand', sans-serif";
+    ctx.fillText("toca esta página para abrirlo", cx, by + 112);
+  }
 }
 
 function coverArt(ctx, project) {
@@ -370,6 +444,8 @@ export async function createSpread(project, number) {
   const leftCanvas = canvasOf();
   const rightCanvas = canvasOf();
   const coverCanvas = canvasOf();
+  const singleCanvas = canvasOf();
+  singlePage(singleCanvas.getContext("2d"), project, image, number);
   leftPage(leftCanvas.getContext("2d"), project, image, number);
   rightPage(rightCanvas.getContext("2d"), project, number);
   coverArt(coverCanvas.getContext("2d"), project);
@@ -406,8 +482,33 @@ export async function createSpread(project, number) {
   spineArt(spineCanvas.getContext("2d"), project);
   const spineTexture = textureOf(spineCanvas);
   const spine = new Mesh(new BoxGeometry(SPINE_W, BOARD_H, CLOSED_T), [leather, basic(spineTexture), leather, leather, leather, leather]);
+  // Usa el mismo lomo que el libro del estante, para que el cambio no se note al sacarlo.
+  group.userData.useSpine = (map) => {
+    const material = spine.material[1];
+    material.map = map;
+    material.needsUpdate = true;
+  };
   group.add(leftPivot, rightPivot, spine);
   group.userData.pages = { left, right };
+  // En móvil vertical, la hoja derecha lleva todo el contenido (texto, imagen y botón).
+  const spreadMap = rightMaterials[4].map;
+  const singleMap = textureOf(singleCanvas);
+  // La hoja izquierda queda en blanco (solo papel) para que su imagen no se repita al borde.
+  const blankCanvas = canvasOf();
+  const blankCtx = blankCanvas.getContext("2d");
+  paper(blankCtx, true, 11 + number);
+  frame(blankCtx, "#8a6a3a");
+  const leftSpreadMap = leftMaterials[4].map;
+  const blankMap = textureOf(blankCanvas);
+  group.userData.setSingle = (single) => {
+    const map = single ? singleMap : spreadMap;
+    if (rightMaterials[4].map !== map) {
+      rightMaterials[4].map = map;
+      rightMaterials[4].needsUpdate = true;
+      leftMaterials[4].map = single ? blankMap : leftSpreadMap;
+      leftMaterials[4].needsUpdate = true;
+    }
+  };
 
   group.userData.turn = (t) => {
     // t: 0 cerrado, 1 abierto. La tapa (mitad izquierda) gira sobre el lomo hacia el lector y se va a la izquierda.

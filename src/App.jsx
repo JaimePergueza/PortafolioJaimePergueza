@@ -20,7 +20,7 @@ import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
 import { createBookRig } from "./books";
 import { projectsIn } from "./projects";
-import { BOOKS_HOLD, TRACK_SVH, poseCamera, sectionAt, setFocus, stops } from "./tour";
+import { BOOKS_HOLD, TRACK_SVH, poseCamera, sectionAt, setFocus, snapStops, stops } from "./tour";
 
 RectAreaLightUniformsLib.init();
 
@@ -484,6 +484,27 @@ export default function App() {
     return () => events.forEach((name) => window.removeEventListener(name, unlock));
   }, [sound]);
   const [progress, setProgress] = useState(0);
+  // Índice del recorrido: al llegar al final se abre a la izquierda y, desde entonces, queda
+  // disponible con el botón de hamburguesa para abrirlo y ocultarlo.
+  const [menuReady, setMenuReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Durante el recorrido, sonido y «Repetir intro» se esconden tras un engranaje.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (view.stage !== "end") return;
+    setMenuReady(true);
+    setMenuOpen(true);
+  }, [view.stage]);
+  const goTo = (p) => {
+    window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "instant" });
+    setMenuOpen(false);
+  };
+  const goHome = () => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    tourRef.current.target = 0;
+    tourRef.current.value = 0;
+    setMenuOpen(false);
+  };
   // Los libros asoman según el paso activo de la biblioteca; con un libro abierto no hay scroll.
   useEffect(() => {
     bookApi.current?.present(view.stage === "zone" && view.zone === "biblioteca" ? view.index : -1);
@@ -515,6 +536,7 @@ export default function App() {
 
   return (
     <div className="tour-track" style={{ height: phase === "ready" ? `${TRACK_SVH}svh` : "100svh" }}>
+      {phase === "ready" && snapStops((zone) => projectsIn(zone).length).map((p) => <div key={p} className="snap-point" style={{ "--p": p }} aria-hidden="true" />)}
     <main className="scene-viewer" aria-label="Visor del escenario 3D">
       <SceneErrorBoundary>
         {/* powerPreference pide la GPU dedicada en portátiles con gráfica integrada y dedicada.
@@ -530,7 +552,15 @@ export default function App() {
       </SceneErrorBoundary>
       <CinematicOverlay run={assemblyRun} phase={phase} bars={bars} />
       {(phase === "playing" || phase === "ready") && (
-        <div className="controls">
+        <div className={`controls${phase === "ready" ? " is-collapsible" : ""}${settingsOpen ? " is-open" : ""}`}>
+          {phase === "ready" && (
+            <button type="button" className="intro-control settings-toggle" aria-label={settingsOpen ? "Ocultar opciones" : "Mostrar opciones"} aria-expanded={settingsOpen} title="Opciones" onClick={() => setSettingsOpen((open) => !open)}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </svg>
+            </button>
+          )}
           <button className="intro-control sound-toggle" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? "Silenciar sonido" : "Activar sonido"} title={soundOn ? "Silenciar sonido" : "Activar sonido"}>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
@@ -549,6 +579,7 @@ export default function App() {
             <button
               className="intro-control"
               onClick={() => {
+                setSettingsOpen(false);
                 window.scrollTo(0, 0);
                 tourRef.current = { target: 0, value: 0 };
                 setView({ stage: "start", zone: "", index: 0 });
@@ -567,10 +598,20 @@ export default function App() {
         <>
           {view.stage === "start" && <div className="tour-hint">Desplázate para recorrer<span aria-hidden="true">↓</span></div>}
           {view.stage === "zone" && view.zone === "espejo" && <MatrixRain />}
-          {(view.stage === "end" || (view.stage === "zone" && view.zone !== "codigo")) && (
+          {view.stage === "zone" && view.zone !== "codigo" && (
             <div className={`holo-layer zone-${view.zone}`}>
-              {view.stage === "zone" ? <HoloCard key={view.zone === "codigo" ? "codigo" : `${view.zone}-${view.index}`} zone={view.zone} index={view.index} /> : <HoloEnd onTop={() => { window.scrollTo({ top: 0, behavior: "instant" }); tourRef.current.target = 0; tourRef.current.value = 0; }} onGo={(p) => window.scrollTo({ top: p * (document.documentElement.scrollHeight - window.innerHeight), behavior: "instant" })} />}
+              <HoloCard key={`${view.zone}-${view.index}`} zone={view.zone} index={view.index} />
             </div>
+          )}
+          {menuReady && (
+            <>
+              <button type="button" className={`menu-toggle${menuOpen ? " is-open" : ""}`} aria-label={menuOpen ? "Ocultar índice" : "Mostrar índice"} aria-expanded={menuOpen} aria-controls="tour-index" onClick={() => setMenuOpen((open) => !open)}>
+                <span aria-hidden="true" />
+              </button>
+              <aside id="tour-index" className={`index-drawer${menuOpen ? " is-open" : ""}`} aria-hidden={!menuOpen} inert={!menuOpen}>
+                <HoloEnd onTop={goHome} onGo={goTo} />
+              </aside>
+            </>
           )}
           <nav className="tour-dots" aria-label="Recorrido">
             {stops.map((stop) => (

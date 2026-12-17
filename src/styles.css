@@ -217,9 +217,8 @@ h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
     max-height: calc(100svh - var(--poster-top) - var(--poster-bottom));
     margin: auto;
     padding: 8px 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
+    /* Sin scroll interno: el dedo sobre la tarjeta debe mover la página. */
+    overflow: visible;
     justify-content: flex-start;
     text-align: center;
     background: transparent;
@@ -254,3 +253,44 @@ h1 { font-size: clamp(20px, 4vw, 32px); font-weight: 500; margin: 8px 0; }
   .holo--poster-ar .pg-link { min-height: 44px; display: grid; place-items: center; text-align: center; padding: 6px 10px; }
   .holo-layer.zone-espejo .holo--poster-ar .pg-ar .pg-qr-note { grid-column: 1 / -1; font-size: 12px; margin: 0; }
 }
+
+/* Espejo: todas las tarjetas con el texto centrado, como la del póster AR. */
+.holo-layer.zone-espejo .holo { text-align: center; }
+.holo-layer.zone-espejo .holo-top { justify-content: center; }
+.holo-layer.zone-espejo .holo p { margin-inline: auto; }
+
+/* Paradas del recorrido en pantallas táctiles: cada deslizamiento se detiene en la siguiente tarjeta. */
+.snap-point { position: absolute; left: 0; width: 1px; height: 1px; top: calc(var(--p) * (100% - 100dvh)); pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
+@media (hover: none) and (pointer: coarse) {
+  html { scroll-snap-type: y mandatory; }
+}
+
+/* Índice del recorrido: menú lateral izquierdo con botón de hamburguesa. */
+.menu-toggle { position: absolute; z-index: 9; top: 16px; left: 16px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #58e6e3aa; border-radius: 10px; background: #06141ccc; backdrop-filter: blur(6px); cursor: pointer; }
+.menu-toggle span, .menu-toggle span::before, .menu-toggle span::after { display: block; width: 20px; height: 2px; border-radius: 2px; background: #58e6e3; transition: transform 0.25s ease, opacity 0.2s ease; }
+.menu-toggle span { position: relative; }
+.menu-toggle span::before, .menu-toggle span::after { content: ""; position: absolute; left: 0; }
+.menu-toggle span::before { top: -6px; }
+.menu-toggle span::after { top: 6px; }
+.menu-toggle.is-open span { background: transparent; }
+.menu-toggle.is-open span::before { transform: translateY(6px) rotate(45deg); }
+.menu-toggle.is-open span::after { transform: translateY(-6px) rotate(-45deg); }
+.menu-toggle:focus-visible { outline: 2px solid #58e6e3; outline-offset: 3px; }
+.index-drawer { position: absolute; z-index: 8; top: 0; bottom: 0; left: 0; width: min(360px, 86vw); padding: 72px 14px 18px; overflow-y: auto; overscroll-behavior: contain;
+  background: #04101add; backdrop-filter: blur(10px); border-right: 1px solid #58e6e355; box-shadow: 10px 0 40px #0008;
+  transform: translateX(-102%); transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.index-drawer.is-open { transform: none; }
+.index-drawer .holo { width: auto; max-height: none; overflow: visible; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0 6px; }
+.index-drawer .holo::after { display: none; }
+
+/* Sonido y «Repetir intro» van arriba a la derecha (el índice ocupa la esquina izquierda). */
+.controls { top: 16px; right: 16px; bottom: auto; align-items: center; }
+.controls .intro-control:not(.sound-toggle) { padding: 11px 16px; }
+@media (max-width: 640px) {
+  .tour-hint { bottom: 32px; }
+}
+.settings-toggle { order: 9; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+.settings-toggle svg { transition: transform 0.35s ease; }
+.controls.is-open .settings-toggle svg { transform: rotate(90deg); }
+.controls.is-collapsible > :not(.settings-toggle) { opacity: 0; visibility: hidden; transform: translateX(12px); transition: opacity 0.2s ease, transform 0.25s ease, visibility 0s 0.25s; }
+.controls.is-collapsible.is-open > :not(.settings-toggle) { opacity: 1; visibility: visible; transform: none; transition: opacity 0.2s ease, transform 0.25s ease; }

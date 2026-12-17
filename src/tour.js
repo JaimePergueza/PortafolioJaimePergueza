@@ -114,3 +114,15 @@ export function stopFor(zoneName, index, count) {
   if (!zone) return 0;
   return zone.from + ((index + 0.5) / Math.max(1, count)) * (zone.to - zone.from);
 }
+
+// Puntos de anclaje del scroll: el inicio, cada proyecto y el final. Un deslizamiento largo se
+// detiene en el siguiente en lugar de pasar de largo por varias tarjetas.
+export function snapStops(countOf) {
+  const points = [0];
+  for (const zone of zones) {
+    const count = Math.max(1, countOf(zone.name));
+    for (let i = 0; i < count; i++) points.push(stopFor(zone.name, i, count));
+  }
+  points.push(1);
+  return points;
+}

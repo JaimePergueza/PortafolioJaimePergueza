@@ -156,7 +156,14 @@ export function createBookRig({ scene, camera, invalidate, projects }) {
     return { mesh, home, out, amount: 0, tween: null, outline, spread: null };
   });
   const spreads = projects.map((project, i) => createSpread(project, i).catch(() => null));
-  spreads.forEach((promise, i) => promise.then((group) => books[i] && group && (books[i].spread = group)));
+  spreads.forEach((promise, i) =>
+    promise.then((group) => {
+      if (!books[i] || !group) return;
+      books[i].spread = group;
+      const decal = books[i].mesh.children.find((child) => child.userData.spineDecal);
+      if (decal) group.userData.useSpine?.(decal.material.map);
+    }),
+  );
 
   const slideTo = (book, target, duration = 0.45, done) => {
     if (!book) return done?.();
@@ -181,6 +188,8 @@ export function createBookRig({ scene, camera, invalidate, projects }) {
   let busy = false;
   let show = null; // { book, group, u, t, P0, Q0, S0, Qtilt }
   let lastPose = null;
+  // En pantallas verticales se muestra solo la hoja derecha, grande, con todo el contenido.
+  const singlePage = () => camera.aspect < 0.8;
 
   // Pose final frente a la cámara (libro abierto centrado en el lomo).
   const cameraPose = () => {
@@ -189,8 +198,14 @@ export function createBookRig({ scene, camera, invalidate, projects }) {
     const distance = 0.52;
     const visibleH = 2 * distance * Math.tan((camera.fov * Math.PI) / 360);
     const visibleW = visibleH * camera.aspect;
-    const scale = Math.min((visibleH * 0.72) / PAGE_H, (visibleW * 0.94) / (PAGE_W * 2 + 0.01), 1.8);
+    const single = singlePage();
+    const scale = Math.min((visibleH * 0.72) / PAGE_H, (visibleW * 0.94) / (single ? PAGE_W + 0.012 : PAGE_W * 2 + 0.01), single ? 4 : 1.8);
     const center = camera.position.clone().addScaledVector(forward, distance).add(new Vector3(0, -0.01, 0));
+    if (single) {
+      // Desplaza el libro para centrar la hoja derecha.
+      right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      center.addScaledVector(right, -(PAGE_W / 2) * scale);
+    }
     return { center, quaternion: camera.quaternion.clone(), scale };
   };
 
@@ -330,7 +345,9 @@ export function createBookRig({ scene, camera, invalidate, projects }) {
     },
     // Cada fotograma: el libro sigue a la cámara solo mientras ella está en la biblioteca.
     update(follow) {
-      if (show) applyPose(follow);
+      if (!show) return;
+      show.group.userData.setSingle?.(singlePage());
+      applyPose(follow || (singlePage() && show.t > 0.98));
     },
     dispose() {
       if (show) {
