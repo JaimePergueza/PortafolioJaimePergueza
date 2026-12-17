@@ -93,7 +93,7 @@ function buildChair(seatHeight) {
 }
 
 export function replaceChair(room) {
-  if (room.userData.gamerChair) return;
+  if (room.userData.gamerChairReady) return;
   room.updateMatrixWorld(true);
 
   const seat = new Box3();
@@ -106,7 +106,7 @@ export function replaceChair(room) {
     if (/rueda/i.test(object.name)) floor = Math.min(floor, new Box3().setFromObject(object).min.y);
   });
   if (seat.isEmpty()) return;
-  room.userData.gamerChair = true;
+  room.userData.gamerChairReady = true;
   originals.forEach((object) => { object.visible = false; });
 
   const top = seat.getCenter(new Vector3());
@@ -133,6 +133,10 @@ export function replaceChair(room) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.position.copy(top);
+    // No vuela con los muebles en la intro: aparece junto al personaje (ver CrocCharacter).
+    mesh.userData.gamerChair = true;
+    mesh.userData.skipAssembly = true;
+    mesh.visible = false;
     room.add(mesh);
   });
 }

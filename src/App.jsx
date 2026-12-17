@@ -552,8 +552,8 @@ export default function App() {
       </SceneErrorBoundary>
       <CinematicOverlay run={assemblyRun} phase={phase} bars={bars} />
       {(phase === "playing" || phase === "ready") && (
-        <div className={`controls${phase === "ready" ? " is-collapsible" : ""}${settingsOpen ? " is-open" : ""}`}>
-          {phase === "ready" && (
+        <div className={`controls is-collapsible${settingsOpen ? " is-open" : ""}`}>
+          {(
             <button type="button" className="intro-control settings-toggle" aria-label={settingsOpen ? "Ocultar opciones" : "Mostrar opciones"} aria-expanded={settingsOpen} title="Opciones" onClick={() => setSettingsOpen((open) => !open)}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
@@ -574,7 +574,7 @@ export default function App() {
               )}
             </svg>
           </button>
-          {phase === "playing" && <button className="intro-control" onClick={() => skipRef.current?.()}>Saltar intro</button>}
+          {phase === "playing" && <button className="intro-control" onClick={() => { setSettingsOpen(false); skipRef.current?.(); }}>Saltar intro</button>}
           {phase === "ready" && (
             <button
               className="intro-control"

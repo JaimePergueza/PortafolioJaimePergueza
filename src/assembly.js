@@ -93,7 +93,7 @@ function createSpeedRamp(knots) {
 export function playIntro({ scene, camera, cameraSettings, look, requestFrame, sound, autoStart = true, onGate, onStart, onReveal, onRelease, onComplete, onTime, readFaceCorners }) {
   const originals = [];
   scene.traverse((object) => {
-    if (!object.isMesh || object.isSkinnedMesh) return;
+    if (!object.isMesh || object.isSkinnedMesh || object.userData.skipAssembly) return;
     originals.push({
       object,
       position: object.position.clone(),

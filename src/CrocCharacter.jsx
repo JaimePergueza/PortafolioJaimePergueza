@@ -25,6 +25,11 @@ export default function CrocCharacter({active,laboratory,requestFrame,introTimeR
     const visible=n.visible;n.visible=true;
     try { gl.compile(root,camera); } finally { n.visible=visible; }
   },[character,gl,root,camera]);
+  // La silla gamer aparece y desaparece con el personaje (no vuela con los muebles de la intro).
+  useEffect(()=>{
+    laboratory?.traverse(o=>{ if(o.userData.gamerChair)o.visible=active; });
+    invalidate();
+  },[active,laboratory,invalidate]);
   useEffect(()=>{
     if(!active||!group.current)return;
     elapsed.current=0;
