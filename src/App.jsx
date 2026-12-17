@@ -15,6 +15,7 @@ import { createLook } from "./look";
 import { animatePlants } from "./plantMotion";
 import { applyFramePhrases } from "./framePhrases";
 import { replaceChair } from "./gamerChair";
+import { lowPower } from "./lowPower";
 import CrocCharacter from "./CrocCharacter";
 import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
@@ -273,10 +274,11 @@ function Mirror({ scene, active }) {
     const geometry = new PlaneGeometry(surface.width, surface.height);
     const created = new Reflector(geometry, {
       color: new Color(0.5, 0.5, 0.5),
-      textureWidth: 1024,
-      textureHeight: 2048,
+      // En móvil el reflejo va a media resolución y sin multimuestreo: es la pasada más cara.
+      textureWidth: lowPower ? 512 : 1024,
+      textureHeight: lowPower ? 1024 : 2048,
       clipBias: 0,
-      multisample: 4,
+      multisample: lowPower ? 0 : 4,
     });
     created.position.fromArray(surface.position);
     created.name = "Espejo_reflejo";
@@ -429,7 +431,8 @@ function CinematicOverlay({ run, phase, bars }) {
 function pixelBudgetDpr() {
   const ratio = window.devicePixelRatio || 1;
   const budget = Math.sqrt(4e6 / Math.max(1, window.innerWidth * window.innerHeight));
-  return MathUtils.clamp(Math.min(ratio, budget), 1, 2);
+  // En teléfonos, como máximo 1,5 píxeles de render por píxel CSS desde el primer fotograma.
+  return MathUtils.clamp(Math.min(ratio, budget), 1, lowPower ? 1.5 : 2);
 }
 
 export default function App() {
