@@ -13,6 +13,7 @@ import { setShadowCasting } from "./optimize";
 import { createSound } from "./sound";
 import { createLook } from "./look";
 import { animatePlants } from "./plantMotion";
+import { applyFramePhrases } from "./framePhrases";
 import CrocCharacter from "./CrocCharacter";
 import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
@@ -114,6 +115,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
         });
       }
     });
+    if (firstSetup) applyFramePhrases(scene, invalidate);
     leds.current = [...emissives].map((material) => ({ material, base: 3, channel: material.emissive.b > material.emissive.r ? "cyan" : "warm" }));
     if (!assembling.current) camera.position.fromArray(cameraSettings.position);
     const aspect = viewport.width / viewport.height;

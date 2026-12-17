@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Cuando la intro termina, las piezas estáticas se fusionan por material en unas pocas mallas.
 
 // Piezas que se mueven o se deforman después de la intro, o que otros módulos buscan por nombre.
-const KEEP_SEPARATE = /^Silla_|hoja|enredadera|espejo|^Personaje/i;
+const KEEP_SEPARATE = /^Silla_|hoja|enredadera|espejo|^Personaje|^Cuadro_reflejado_\|_papel/i;
 const SHADOW_MIN_RADIUS = 0.09;
 
 const size = new Vector3();
