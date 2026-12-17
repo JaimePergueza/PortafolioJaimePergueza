@@ -11,7 +11,7 @@ const ACCENT = "#9b2f26";
 // Ordenados de izquierda a derecha tal como se ven en el espejo.
 const PHRASES = [
   { kind: "bold", lines: ["LO CORTÉS", "NO QUITA", "LO VALIENTE"] },
-  { kind: "verse", lines: ["El Señor dio", "y el Señor quitó;", "bendito sea", "el nombre", "del Señor"], cite: "JOB 1:21" },
+  { kind: "bold", lines: ["JOB", "1:21"] },
   { kind: "bold", lines: ["LIGHT", "WEIGHT,", "BABY!"], cite: "RONNIE COLEMAN" },
 ];
 

@@ -14,6 +14,7 @@ import { createSound } from "./sound";
 import { createLook } from "./look";
 import { animatePlants } from "./plantMotion";
 import { applyFramePhrases } from "./framePhrases";
+import { replaceChair } from "./gamerChair";
 import CrocCharacter from "./CrocCharacter";
 import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
@@ -88,6 +89,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       scene.userData.grounded = true;
       groundProps(scene);
     }
+    replaceChair(scene);
     const emissives = new Set();
     const maxAnisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     const firstSetup = !scene.userData.prepared;
