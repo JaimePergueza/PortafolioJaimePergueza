@@ -3,9 +3,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { createCrocMotion } from "./crocMotion.js";
-import { lightenCharacter, lowPower } from "./lowPower.js";
+import { lowPower } from "./lowPower.js";
 
-const url = `${import.meta.env.BASE_URL}models/cocodrilo_rig.glb`;
+const model = lowPower ? "cocodrilo_rig_mobile.glb" : "cocodrilo_rig.glb";
+const url = `${import.meta.env.BASE_URL}models/${model}`;
 export default function CrocCharacter({active,laboratory,requestFrame,introTimeRef,introFaceRef,sound}) {
   const source = useGLTF(url);
   const character = useMemo(()=>{
@@ -21,14 +22,13 @@ export default function CrocCharacter({active,laboratory,requestFrame,introTimeR
   const camera=useThree(s=>s.camera);
   const gl=useThree(s=>s.gl);
   const root=useThree(s=>s.scene);
-  useEffect(()=>{
-    if(!lowPower)return;
-    let live=true;
-    lightenCharacter(character).then(()=>{ if(live)invalidate(); }).catch(()=>{});
-    return ()=>{live=false;};
-  },[character,invalidate]);
   useLayoutEffect(()=>{
     const n=group.current;if(!n)return;
+    if (lowPower) {
+      // Prepara solo los materiales del personaje con las luces de la escena.
+      gl.compileAsync(character, camera, root).catch(console.warn);
+      return;
+    }
     const visible=n.visible;n.visible=true;
     try { gl.compile(root,camera); } finally { n.visible=visible; }
   },[character,gl,root,camera]);

@@ -3,6 +3,8 @@ import { CatmullRomCurve3, MathUtils, Vector3 } from "three";
 import { darkLook, finalLook } from "./look";
 import { mergeStaticMeshes } from "./optimize";
 import { fitPortraitCloseup, portraitCloseupAmount } from "./introFraming.js";
+import { lowPower } from "./lowPower";
+import { createStartupQueue } from "./mobileStartup";
 
 // Intro estilo "blockbuster" en tres actos. Los tiempos están en segundos de la línea de tiempo
 // (la cámara lenta del acto II alarga el tiempo real unos 3 s).
@@ -39,7 +41,7 @@ const shots = [
   { t: 11.6, position: [-0.1, 1.35, -2.1], target: [1.15, 1.2, -2.6], fov: 38, roll: 0 },
 ];
 
-function assemblyStage(name) {
+export function assemblyStage(name) {
   if (/suelo|tabla|goma/i.test(name)) return 0;
   if (/ciudad|cielo/i.test(name)) return 1;
   if (/techo|pared.*reflejada|cuadro.*reflejado/i.test(name)) return 6;
@@ -100,6 +102,7 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
       rotation: object.rotation.clone(),
       scale: object.scale.clone(),
       visible: object.visible,
+      matrixAutoUpdate: object.matrixAutoUpdate,
       stage: assemblyStage(object.name),
     });
   });
@@ -145,11 +148,15 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
   };
 
   const restore = () => {
-    originals.forEach(({ object, position: original, rotation, scale, visible }) => {
+    originals.forEach(({ object, position: original, rotation, scale, visible, matrixAutoUpdate }) => {
       object.position.copy(original);
       object.rotation.copy(rotation);
       object.scale.copy(scale);
       object.visible = visible;
+      if (lowPower && matrixAutoUpdate) {
+        object.matrixAutoUpdate = true;
+        object.updateMatrix();
+      }
     });
     camera.position.copy(finalPosition);
     camera.lookAt(finalTarget);
@@ -161,8 +168,16 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
 
   let timeline = null;
   let merged = null;
+  const scheduleMerge = lowPower ? (jobs) => {
+    const queue = createStartupQueue(jobs.map((job) => () => {
+      job();
+      requestFrame();
+    }));
+    queue.schedule();
+    return queue.dispose;
+  } : undefined;
   const mergeProps = () => {
-    merged ??= mergeStaticMeshes(scene);
+    merged ??= mergeStaticMeshes(scene, scheduleMerge);
   };
   const stop = () => {
     if (timeline) {
@@ -230,19 +245,27 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
       from.add(new Vector3(Math.cos(azimuth) * Math.cos(elevation), Math.sin(elevation) + 0.35, Math.sin(azimuth) * Math.cos(elevation)).multiplyScalar(distance));
     }
     const spin = stage === 0 ? 0.5 : 2.6;
+    const delay = stage === 6 ? introTiming.ceiling : 0.8 + stage * 0.85 + (index % 11) * 0.045;
     return {
       ...item,
       from,
       spin: [(random(index, 5) - 0.5) * spin, (random(index, 6) - 0.5) * spin * 1.4, (random(index, 7) - 0.5) * spin],
-      duration: 1.1 + random(index, 8) * 0.5,
+      delay,
+      duration: stage === 6 ? 0.5 : 1.1 + random(index, 8) * 0.5,
+      progress: -1,
       rotation,
     };
   });
-  flights.forEach(({ object, from, spin, rotation, scale }) => {
+  flights.forEach(({ object, from, spin, rotation, scale, matrixAutoUpdate, visible }) => {
+    if (lowPower && !visible) return;
     object.visible = false;
     object.position.copy(from);
     object.rotation.set(rotation.x + spin[0], rotation.y + spin[1], rotation.z + spin[2]);
     object.scale.copy(scale).multiplyScalar(0.4);
+    if (lowPower && matrixAutoUpdate) {
+      object.updateMatrix();
+      object.matrixAutoUpdate = false;
+    }
   });
   place(0);
   requestFrame();
@@ -250,7 +273,17 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
   timeline = gsap.timeline({
     paused: true,
     onUpdate: () => {
-      place(timeline.time());
+      const time = timeline.time();
+      if (lowPower) {
+        for (const flight of flights) {
+          if (!flight.visible || time < flight.delay || flight.progress === 1) continue;
+          if (flight.progress === -1) flight.object.visible = flight.visible;
+          flight.progress = Math.min(1, (time - flight.delay) / flight.duration);
+          moveFlight(flight, flight.progress);
+          if (flight.matrixAutoUpdate) flight.object.updateMatrix();
+        }
+      }
+      place(time);
       requestFrame();
     },
     onComplete: finalize,
@@ -260,24 +293,25 @@ export function playIntro({ scene, camera, cameraSettings, look, requestFrame, s
   const easePosition = gsap.parseEase("power3.out");
   const easeRotation = gsap.parseEase("power4.out");
   const easeScale = gsap.parseEase("back.out(1.7)");
-  flights.forEach(({ object, from, spin, rotation, scale, position: original, visible, stage, duration }, index) => {
-    const delay = stage === 6 ? introTiming.ceiling : 0.8 + stage * 0.85 + (index % 11) * 0.045;
+  const moveFlight = ({ object, from, position: original, rotation, spin, scale }, progress) => {
+    const move = easePosition(progress);
+    const turn = 1 - easeRotation(progress);
+    object.position.lerpVectors(from, original, move);
+    object.rotation.set(rotation.x + spin[0] * turn, rotation.y + spin[1] * turn, rotation.z + spin[2] * turn);
+    object.scale.copy(scale).multiplyScalar(0.4 + 0.6 * easeScale(progress));
+  };
+  // En móvil un único muestreo de la línea de tiempo sustituye dos tweens por pieza.
+  if (!lowPower) flights.forEach((flight) => {
+    const { object, visible, delay, duration } = flight;
     const progress = { value: 0 };
     timeline.set(object, { visible }, delay);
     timeline.to(
       progress,
       {
         value: 1,
-        duration: stage === 6 ? 0.5 : duration,
+        duration,
         ease: "none",
-        onUpdate: () => {
-          const p = progress.value;
-          const move = easePosition(p);
-          const turn = 1 - easeRotation(p);
-          object.position.lerpVectors(from, original, move);
-          object.rotation.set(rotation.x + spin[0] * turn, rotation.y + spin[1] * turn, rotation.z + spin[2] * turn);
-          object.scale.copy(scale).multiplyScalar(0.4 + 0.6 * easeScale(p));
-        },
+        onUpdate: () => moveFlight(flight, progress.value),
       },
       delay,
     );

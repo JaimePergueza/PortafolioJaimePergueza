@@ -23,7 +23,7 @@ function signature(geometry) {
   return `${geometry.index ? "i" : "n"}:${Object.keys(geometry.attributes).sort().join(",")}`;
 }
 
-export function mergeStaticMeshes(scene) {
+export function mergeStaticMeshes(scene, schedule) {
   scene.updateMatrixWorld(true);
   const inverse = scene.matrixWorld.clone().invert();
   const groups = new Map();
@@ -45,21 +45,24 @@ export function mergeStaticMeshes(scene) {
 
   const merged = [];
   const hidden = [];
-  groups.forEach(({ material, castShadow, receiveShadow, meshes }) => {
-    if (meshes.length < 2) return;
-    const geometries = meshes.map((mesh) => mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)));
-    const geometry = mergeGeometries(geometries, false);
-    geometries.forEach((item) => item.dispose());
-    if (!geometry) return;
-    const result = new Mesh(geometry, material);
-    result.name = `merged:${material.name}`;
-    result.castShadow = castShadow;
-    result.receiveShadow = receiveShadow;
-    scene.add(result);
-    merged.push(result);
-    hidden.push(...meshes);
-  });
-  hidden.forEach((mesh) => { mesh.visible = false; });
+  const jobs = [...groups.values()].filter(({ meshes }) => meshes.length > 1)
+    .map(({ material, castShadow, receiveShadow, meshes }) => () => {
+      const matrix = scene.matrixWorld.clone();
+      const geometries = meshes.map((mesh) => mesh.geometry.clone().applyMatrix4(matrix.multiplyMatrices(inverse, mesh.matrixWorld)));
+      const geometry = mergeGeometries(geometries, false);
+      geometries.forEach((item) => item.dispose());
+      if (!geometry) return;
+      const result = new Mesh(geometry, material);
+      result.name = `merged:${material.name}`;
+      result.castShadow = castShadow;
+      result.receiveShadow = receiveShadow;
+      scene.add(result);
+      merged.push(result);
+      hidden.push(...meshes);
+      meshes.forEach((mesh) => { mesh.visible = false; });
+    });
+  const cancel = schedule?.(jobs);
+  if (!schedule) jobs.forEach((job) => job());
 
   return {
     count: merged.length,
@@ -69,6 +72,7 @@ export function mergeStaticMeshes(scene) {
       hidden.forEach((mesh) => { mesh.visible = false; });
     },
     dispose() {
+      cancel?.();
       merged.forEach((mesh) => {
         scene.remove(mesh);
         mesh.geometry.dispose();

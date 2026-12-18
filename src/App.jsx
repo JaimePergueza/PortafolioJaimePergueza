@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import { Bloom, ChromaticAberration, EffectComposer, SMAA, Vignette } from "@react-three/postprocessing";
@@ -6,7 +6,7 @@ import { ACESFilmicToneMapping, Box3, Color, MathUtils, Object3D, PlaneGeometry,
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { animateScreens } from "./animatedScreens";
-import { playIntro } from "./assembly";
+import { assemblyStage, playIntro } from "./assembly";
 import { createFrameLimiter } from "./frameLimiter";
 import { groundProps } from "./grounding";
 import { setShadowCasting } from "./optimize";
@@ -16,6 +16,8 @@ import { animatePlants } from "./plantMotion";
 import { applyFramePhrases } from "./framePhrases";
 import { replaceChair } from "./gamerChair";
 import { lowPower } from "./lowPower";
+import { createMobileQualityMonitor, initialMobileQuality, mobileQuality } from "./mobileQuality";
+import { createStartupQueue } from "./mobileStartup";
 import CrocCharacter from "./CrocCharacter";
 import MatrixRain from "./MatrixRain";
 import { HoloCard, HoloEnd } from "./ProjectCard";
@@ -36,7 +38,7 @@ const cameraSettings = {
 
 const baseExposure = 1.05;
 
-function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, handlers, tourRef, bookApi, monitorApi }) {
+function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, handlers, tourRef, bookApi, monitorApi, reflectionWidth }) {
   const { scene } = useGLTF(modelUrl);
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => state.camera);
@@ -46,8 +48,23 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   const leds = useRef([]);
   const screens = useRef([]);
   const [assembled, setAssembled] = useState(false);
+  const [resources, setResources] = useState(lowPower ? 0 : 3);
+  const requestedResources = useRef(lowPower ? 0 : 3);
+  const startupQueue = useRef(null);
+  const increaseResources = useCallback((level) => {
+    if (level <= requestedResources.current) return;
+    requestedResources.current = level;
+    setResources(level);
+  }, []);
+  const idleInvalidate = useMemo(() => createFrameLimiter(invalidate, 30), [invalidate]);
+  const introFrame = useMemo(() => createFrameLimiter(invalidate, 60), [invalidate]);
+  useEffect(() => idleInvalidate.cancel, [idleInvalidate]);
+  useEffect(() => introFrame.cancel, [introFrame]);
+  useEffect(() => {
+    if (resources >= 3) return animateScreens(scene, idleInvalidate, screens.current, monitorApi);
+  }, [scene, idleInvalidate, monitorApi, resources]);
   // Superficie del espejo: las tarjetas holográficas se ajustan a su rectángulo en pantalla.
-  const mirrorBox = useMemo(() => {
+  const mirrorSurface = useMemo(() => {
     scene.updateMatrixWorld(true);
     let mesh;
     scene.traverse((object) => {
@@ -55,8 +72,13 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (/Espejo.*superficie/i.test(object.name) || materials.some((material) => /Espejo pulido/i.test(material.name))) mesh = object;
     });
-    return mesh ? new Box3().setFromObject(mesh) : null;
+    if (!mesh) return null;
+    const bounds = new Box3().setFromObject(mesh);
+    const center = bounds.getCenter(new Vector3());
+    const size = bounds.getSize(new Vector3());
+    return { mesh, bounds, position: [center.x, center.y, bounds.max.z + 0.002], width: size.x, height: size.y };
   }, [scene]);
+  const mirrorBox = mirrorSurface?.bounds;
   const mirrorCss = useRef("");
   // Libros interactivos de la biblioteca (uno por proyecto de esa zona).
   useEffect(() => {
@@ -72,14 +94,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
   }, [assembled, scene, camera, invalidate, bookApi, monitorApi]);
   const introTimeRef = useRef(null);
   const introFaceRef = useRef(null);
-  const [revealed, setRevealed] = useState(false);  // Los fotogramas se piden a través de limitadores: 60 fps en la intro y 30 fps en las
-  // animaciones continuas posteriores (personaje, plantas, pantallas).
-  const idleInvalidate = useMemo(() => createFrameLimiter(invalidate, 30), [invalidate]);
-  const introFrame = useMemo(() => createFrameLimiter(invalidate, 60), [invalidate]);
-  useEffect(() => idleInvalidate.cancel, [idleInvalidate]);
-  useEffect(() => introFrame.cancel, [introFrame]);
-
-  useEffect(() => animateScreens(scene, idleInvalidate, screens.current, monitorApi), [scene, idleInvalidate, monitorApi]);
+  const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     if (assembled) return animatePlants(scene, idleInvalidate);
   }, [scene, idleInvalidate, assembled]);
@@ -90,17 +105,22 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       scene.userData.grounded = true;
       groundProps(scene);
     }
-    replaceChair(scene);
+    if (!lowPower) replaceChair(scene);
     const emissives = new Set();
     const maxAnisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     const firstSetup = !scene.userData.prepared;
     scene.userData.prepared = true;
+    const textures = new Map();
     scene.traverse((object) => {
       if (/^Personaje_Rig/i.test(object.name)) object.visible = false;
       // Losa de hormigón bajo la tarima: queda tapada por el suelo, pero durante el ensamblaje
       // se veía flotando como una plancha gris.
       if (firstSetup && object.name === "Cube002") object.visible = false;
       if (object.isMesh) {
+        // La silla original nunca participa en la secuencia móvil.
+        if (lowPower && /^Silla/i.test(object.name) && !object.userData.gamerChair) {
+          object.visible = false;
+        }
         if (firstSetup) setShadowCasting(object);
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach((material) => {
@@ -111,6 +131,10 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
               texture.anisotropy = maxAnisotropy;
               texture.needsUpdate = true;
             }
+            if (lowPower && texture && firstSetup && object.visible) {
+              const stage = assemblyStage(object.name);
+              textures.set(texture, Math.min(textures.get(texture) ?? stage, stage));
+            }
           });
           if (!/LED|RGB/i.test(material.name)) return;
           material.emissiveIntensity = 3;
@@ -120,6 +144,19 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
     });
     if (firstSetup) applyFramePhrases(scene, invalidate);
     leds.current = [...emissives].map((material) => ({ material, base: 3, channel: material.emissive.b > material.emissive.r ? "cyan" : "warm" }));
+    if (lowPower && firstSetup) {
+      const uploads = [...textures.entries()].sort((a, b) => a[1] - b[1]);
+      const queue = createStartupQueue(uploads.map(([texture]) => () => gl.initTexture(texture)));
+      startupQueue.current = queue;
+      queue.schedule();
+    }
+    return () => {
+      startupQueue.current?.dispose();
+      startupQueue.current = null;
+    };
+  }, [scene, invalidate, gl]);
+
+  useLayoutEffect(() => {
     if (!assembling.current) camera.position.fromArray(cameraSettings.position);
     const aspect = viewport.width / viewport.height;
     const horizontalLimit = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(cameraSettings.horizontalFov / 2)) / aspect));
@@ -130,7 +167,7 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
     invalidate();
-  }, [scene, invalidate, camera, gl, viewport.width, viewport.height]);
+  }, [invalidate, camera, viewport.width, viewport.height]);
 
   useLayoutEffect(() => {
     assembling.current = true;
@@ -146,13 +183,22 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       requestFrame: introFrame,
       sound,
       autoStart,
-      onTime: (time) => { introTimeRef.current = time; },
+      onTime: (time) => {
+        introTimeRef.current = time;
+        if (!lowPower || time === null) return;
+        if (time >= 5.5) increaseResources(3);
+        else if (time >= 1.8) increaseResources(2);
+        else if (time >= 0.12) increaseResources(1);
+      },
       readFaceCorners: () => introFaceRef.current,
       onGate: handlers.onGate,
       onStart: handlers.onStart,
       onReveal: () => {
+        if (lowPower) {
+          replaceChair(scene);
+          increaseResources(3);
+        }
         setRevealed(true);
-
       },
       onRelease: handlers.onRelease,
       onComplete: () => {
@@ -168,7 +214,14 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
       startRef.current = null;
       intro.dispose();
     };
-  }, [scene, camera, introFrame, assemblyRun, autoStart, look, sound, skipRef, startRef, handlers]);
+  }, [scene, camera, introFrame, assemblyRun, autoStart, look, sound, skipRef, startRef, handlers, increaseResources]);
+
+  useEffect(() => {
+    if (!lowPower || resources < 1 || scene.userData.gamerChairReady) return;
+    const queue = createStartupQueue([() => replaceChair(scene)]);
+    queue.schedule();
+    return () => queue.dispose();
+  }, [resources, scene]);
 
   // Aplica en cada fotograma el estado de luces que anima la intro.
   useFrame(({ gl, clock }) => {
@@ -235,37 +288,23 @@ function Scenario({ assemblyRun, autoStart, look, sound, skipRef, startRef, hand
           }
         }}
       />
-      <Suspense fallback={null}>
+      {resources >= 1 && <Suspense fallback={null}>
         <CrocCharacter active={revealed} laboratory={scene} requestFrame={idleInvalidate} introTimeRef={introTimeRef} introFaceRef={introFaceRef} sound={sound} />
-      </Suspense>
-      <Mirror scene={scene} active={revealed} />
+      </Suspense>}
+      {resources >= 2 && <Mirror surface={mirrorSurface} active={revealed} reflectionWidth={reflectionWidth} />}
       <StudioLighting look={look} />
     </>
   );
 }
 
-function Mirror({ scene, active }) {
+function Mirror({ surface, active, reflectionWidth }) {
   const group = useRef();
   const invalidate = useThree((state) => state.invalidate);
   const gl = useThree((state) => state.gl);
   const root = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
-  const surface = useMemo(() => {
-    scene.updateMatrixWorld(true);
-    let mirror;
-    scene.traverse((object) => {
-      if (!object.isMesh) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      if (/Espejo.*superficie/i.test(object.name) || materials.some((material) => /Espejo pulido/i.test(material.name))) mirror = object;
-    });
-    if (!mirror) return null;
-    const bounds = new Box3().setFromObject(mirror);
-    const center = bounds.getCenter(new Vector3());
-    const size = bounds.getSize(new Vector3());
-    return { mesh: mirror, position: [center.x, center.y, bounds.max.z + 0.002], width: size.x, height: size.y };
-  }, [scene]);
-
   const [reflector, setReflector] = useState(null);
+  const widthAtCreation = useRef(reflectionWidth);
 
   // El reflector se crea y compila al principio (oculto) para que activarlo durante la intro
   // no provoque un tirón por compilar shaders.
@@ -275,8 +314,8 @@ function Mirror({ scene, active }) {
     const created = new Reflector(geometry, {
       color: new Color(0.5, 0.5, 0.5),
       // En móvil el reflejo va a media resolución y sin multimuestreo: es la pasada más cara.
-      textureWidth: lowPower ? 512 : 1024,
-      textureHeight: lowPower ? 1024 : 2048,
+      textureWidth: widthAtCreation.current,
+      textureHeight: widthAtCreation.current * 2,
       clipBias: 0,
       multisample: lowPower ? 0 : 4,
     });
@@ -285,7 +324,8 @@ function Mirror({ scene, active }) {
     const parent = group.current;
     parent.add(created);
     created.updateMatrixWorld(true);
-    gl.compile(root, camera);
+    if (lowPower) gl.compileAsync(created, camera, root).catch(console.warn);
+    else gl.compile(root, camera);
     created.visible = false;
     setReflector(created);
     return () => {
@@ -295,6 +335,12 @@ function Mirror({ scene, active }) {
       setReflector(null);
     };
   }, [surface, gl, root, camera]);
+
+  useLayoutEffect(() => {
+    if (!reflector) return;
+    reflector.getRenderTarget().setSize(reflectionWidth, reflectionWidth * 2);
+    invalidate();
+  }, [reflectionWidth, reflector, invalidate]);
 
   useLayoutEffect(() => {
     if (!surface || !reflector) return;
@@ -435,6 +481,20 @@ function pixelBudgetDpr() {
   return MathUtils.clamp(Math.min(ratio, budget), 1, lowPower ? 1.5 : 2);
 }
 
+function MobilePerformance({ phase, monitor, setTier }) {
+  useEffect(() => {
+    const reset = () => monitor.reset();
+    document.addEventListener("visibilitychange", reset);
+    return () => document.removeEventListener("visibilitychange", reset);
+  }, [monitor]);
+  useFrame(() => {
+    if (document.hidden || (phase !== "playing" && phase !== "ready")) return;
+    const next = monitor.sample(performance.now(), phase);
+    if (next !== undefined) setTier(next);
+  });
+  return null;
+}
+
 export default function App() {
   const [assemblyRun, setAssemblyRun] = useState(0);
   const [phase, setPhase] = useState("loading");
@@ -443,9 +503,10 @@ export default function App() {
   // el monitor de rendimiento detecta que el equipo no sostiene ~22 fps.
   const [baseDpr, setBaseDpr] = useState(pixelBudgetDpr);
   const [quality, setQuality] = useState(1);
-  // Nunca por debajo de la resolución nativa (1 píxel de render por píxel CSS): bajar de ahí
-  // emborrona toda la imagen.
-  const dpr = Math.max(1, baseDpr * quality);
+  const [tier, setTier] = useState(() => lowPower ? initialMobileQuality(navigator) : 2);
+  const [monitor] = useState(() => lowPower ? createMobileQualityMonitor(tier) : null);
+  const dpr = lowPower ? Math.min(baseDpr, mobileQuality[tier].dpr) : Math.max(1, baseDpr * quality);
+  const reflectionWidth = lowPower ? mobileQuality[tier].reflection : 1024;
   useEffect(() => {
     const onResize = () => setBaseDpr(pixelBudgetDpr());
     window.addEventListener("resize", onResize);
@@ -546,9 +607,11 @@ export default function App() {
             Sin antialias nativo: el posproceso renderiza fuera de pantalla y no lo aprovecha. */}
         <Canvas shadows gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: baseExposure, powerPreference: "high-performance", antialias: false }} camera={{ position: cameraSettings.position, fov: 50 }} dpr={dpr} frameloop="demand" fallback={<p className="scene-error">Tu navegador no tiene WebGL disponible.</p>}>
           <color attach="background" args={["#0b0f16"]} />
-          <PerformanceMonitor bounds={() => [22, 120]} onDecline={() => setQuality((value) => Math.max(0.6, value * 0.8))} />
+          {lowPower
+            ? <MobilePerformance phase={phase} monitor={monitor} setTier={setTier} />
+            : <PerformanceMonitor bounds={() => [22, 120]} onDecline={() => setQuality((value) => Math.max(0.6, value * 0.8))} />}
           <Suspense fallback={<Loading />}>
-            <Scenario monitorApi={monitorApi} bookApi={bookApi} tourRef={tourRef} assemblyRun={assemblyRun} autoStart look={look} sound={sound} skipRef={skipRef} startRef={startRef} handlers={handlers} />
+            <Scenario monitorApi={monitorApi} bookApi={bookApi} tourRef={tourRef} assemblyRun={assemblyRun} autoStart look={look} sound={sound} skipRef={skipRef} startRef={startRef} handlers={handlers} reflectionWidth={reflectionWidth} />
           </Suspense>
           <PostEffects look={look} />
         </Canvas>
